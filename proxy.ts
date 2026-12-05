@@ -3,8 +3,7 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 // Defense in depth only: real authorization is enforced in Convex functions.
 const isProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
-  "/tools/new(.*)",
-  "/tools/(.*)/edit(.*)",
+  "/tools(.*)",
   "/my-listings(.*)",
   "/my-requests(.*)",
   "/incoming-requests(.*)",

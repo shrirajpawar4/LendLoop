@@ -1,14 +1,38 @@
 @import "tailwindcss";
 
 @theme {
+  --color-surface: #faf8f4;
+  --color-panel: #ffffff;
+  --color-line: #e7e2d9;
+  --color-line-strong: #d3cbbd;
+  --color-ink: #201d19;
+  --color-muted: #6a645a;
+
   --color-accent: #3f7d5a;
+  --color-accent-hover: #356b4d;
+  --color-accent-soft: #e6f0ea;
+  --color-accent-ink: #2c5b41;
   --color-accent-fg: #ffffff;
-  --color-surface: #fafaf9;
-  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+
+  --color-warn-soft: #fbf1dc;
+  --color-warn-ink: #7a5410;
+  --color-danger: #b3402f;
+  --color-danger-hover: #983323;
+  --color-danger-soft: #f9e6e2;
+  --color-danger-ink: #8f2f20;
+  --color-info-soft: #e8eef6;
+  --color-info-ink: #2f4d73;
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 body {
   background: var(--color-surface);
-  color: #1c1917;
+  color: var(--color-ink);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+dialog::backdrop {
+  background: rgb(32 29 25 / 0.45);
 }

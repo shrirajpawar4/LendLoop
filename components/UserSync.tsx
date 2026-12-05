@@ -1,32 +1,81 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useAuth } from "@clerk/nextjs";
 import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { errorMessage } from "@/lib/errors";
+import { buttonClasses, Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 
-/** Calls users.ensureUser once after sign-in; renders children only after it completes. */
+/**
+ * Calls users.ensureUser once per signed-in user and renders children only after it completes.
+ * "Ready" is keyed by Clerk user id, so it is false again after sign-out or a user switch.
+ * Signed-out visitors get a sign-in prompt instead of an endless loading state.
+ */
 export function UserSync({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useConvexAuth();
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { userId } = useAuth();
   const ensureUser = useMutation(api.users.ensureUser);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [syncedFor, setSyncedFor] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ userId: string; message: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !userId) return;
     let cancelled = false;
     ensureUser()
       .then(() => {
-        if (!cancelled) setReady(true);
+        if (!cancelled) setSyncedFor(userId);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to sync user");
+        if (!cancelled) setFailure({ userId, message: errorMessage(e, "Failed to set up your account.") });
       });
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, ensureUser]);
+  }, [isAuthenticated, userId, ensureUser, attempt]);
 
-  if (error) return <p role="alert" className="p-8 text-red-700">{error}</p>;
-  if (!ready) return <p className="p-8 text-stone-500">Loading...</p>;
+  if (isLoading) return <PageSkeleton />;
+
+  if (!isAuthenticated || !userId) {
+    return (
+      <EmptyState
+        title="Sign in to continue"
+        description="You need a LendLoop account to see this page."
+        action={
+          <Link href="/sign-in" className={buttonClasses("primary")}>
+            Sign in
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (failure && failure.userId === userId) {
+    return (
+      <ErrorState
+        title="Couldn't set up your account"
+        message={failure.message}
+        action={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setFailure(null);
+              setAttempt((a) => a + 1);
+            }}
+          >
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (syncedFor !== userId) return <PageSkeleton />;
   return <>{children}</>;
 }
