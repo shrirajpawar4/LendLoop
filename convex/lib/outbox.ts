@@ -1,0 +1,46 @@
+import type { MutationCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
+
+export type OutboxEventType = "request.created" | "request.approved" | "request.declined";
+
+/**
+ * Inserts an outbox row. Phase 2: insert only (no delivery scheduling yet; Phase 4 adds
+ * ctx.scheduler.runAfter to internal.automation.deliver here).
+ * Payload is data-minimized: recipient email/name, tool name, request id + dates.
+ */
+export async function enqueueEvent(
+  ctx: MutationCtx,
+  args: {
+    type: OutboxEventType;
+    request: Doc<"requests">;
+    recipient: Doc<"users">;
+    toolName: string;
+  },
+) {
+  const now = Date.now();
+  const eventId = crypto.randomUUID();
+  const payload = {
+    eventId,
+    type: args.type,
+    occurredAt: new Date(now).toISOString(),
+    recipient: { email: args.recipient.email, name: args.recipient.name },
+    tool: { name: args.toolName },
+    request: {
+      id: args.request._id as string,
+      startDate: args.request.startDate,
+      endDate: args.request.endDate,
+    },
+  };
+  await ctx.db.insert("automationEvents", {
+    eventId,
+    type: args.type,
+    payload,
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: now,
+    subjectType: "request",
+    subjectId: args.request._id as string,
+    createdAt: now,
+  });
+  return eventId;
+}
