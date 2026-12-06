@@ -19,7 +19,7 @@ export function ToolCard({ id, name, category, available, photoUrl, condition, o
       href={`/tools/${id}`}
       className="group flex flex-col gap-3 rounded-lg border border-line bg-panel p-5 transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      <ToolPhoto photoUrl={photoUrl} name={name} category={category} className="-mx-5 -mt-5 w-[calc(100%+2.5rem)] rounded-t-lg" />
+      <ToolPhoto photoUrl={photoUrl} name={name} category={category} className="-mx-5 -mt-5 rounded-t-lg" />
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-base font-semibold leading-snug group-hover:text-accent-ink">{name}</h3>
       </div>

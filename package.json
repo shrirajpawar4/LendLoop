@@ -9,7 +9,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "smoke:n8n": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-n8n.ts"
+    "smoke:n8n": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-n8n.ts",
+    "smoke:n8n:resend": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-n8n.ts resend",
+    "seed:demo": "CONVEX_AGENT_MODE=anonymous convex run devSeed:seedDemo",
+    "seed:clean": "CONVEX_AGENT_MODE=anonymous convex run devSeed:purgeSeedData"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.13",

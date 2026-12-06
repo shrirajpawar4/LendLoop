@@ -1,6 +1,6 @@
 # LendLoop automation (n8n + Mailpit)
 
-n8n sends the request-notification emails and the daily overdue reminders. Convex stays the source of truth: it signs and delivers outbox events to n8n, and n8n signs every call back into Convex. Mail goes to Mailpit (a local SMTP sink), never to real inboxes.
+n8n sends the request-notification emails and the daily overdue reminders. Convex stays the source of truth: it signs and delivers outbox events to n8n, and n8n signs every call back into Convex. By default mail goes to Mailpit (a local SMTP sink), never to real inboxes. Set `EMAIL_PROVIDER=resend` (see "Going to production with Resend") to send real mail.
 
 Pinned versions: `n8nio/n8n:3.4.4`, `axllent/mailpit:v1.34.1` (see `docker-compose.yml`).
 
@@ -8,7 +8,8 @@ Pinned versions: `n8nio/n8n:3.4.4`, `axllent/mailpit:v1.34.1` (see `docker-compo
 
 | Path | What |
 | --- | --- |
-| `docker-compose.yml` (repo root) | `n8n` (5678) and `mailpit` (SMTP 1025, UI 8025) |
+| `docker-compose.yml` (repo root) | `n8n` (5678) and `mailpit` (SMTP 1025, UI 8025); `EMAIL_PROVIDER=mailpit` |
+| `docker-compose.prod.yml` | production override: `EMAIL_PROVIDER=resend`, no Mailpit |
 | `n8n/.env` | gitignored secrets; copy `n8n/.env.example` |
 | `n8n/workflows/*.json` | importable workflows, no secrets (secrets come from `$env`) |
 | `n8n/credentials/mailpit-smtp.json` | SMTP credential for Mailpit (host `mailpit`, port 1025, no auth, no TLS), no secrets |
@@ -69,6 +70,27 @@ Manual alternative: in the editor, Credentials > Create > SMTP, name `LendLoop M
 
 Open http://localhost:5678 and create the owner account. The CLI steps above work without it. This step is manual; the password is yours and is not stored in the repo.
 
+## Email provider flag
+
+Both workflows build the email once (to, subject, text, optional html), then an **Email Provider** switch node branches on `$env.EMAIL_PROVIDER`:
+
+| Value | Path |
+| --- | --- |
+| `mailpit` (default in `docker-compose.yml`) | SMTP Send Email node, credential `LendLoop Mailpit SMTP` |
+| `resend` | HTTP Request `POST {{RESEND_API_BASE}}/emails`, `Authorization: Bearer {{RESEND_API_KEY}}`, JSON `{from, to:[..], subject, text, html}`. A 2xx counts as sent; anything else follows the failure path (result `failed`; 502 for request notifications) |
+| anything else / unset | fails loudly through the same failure path |
+
+`EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_BASE` are non-secret and inline in the compose files. Only `RESEND_API_KEY` is a secret (`n8n/.env`, never in workflow JSON).
+
+## Going to production with Resend
+
+1. In Resend, add and verify your sending domain (DNS records), then create an API key.
+2. Put the key in `n8n/.env` as `RESEND_API_KEY=...` (gitignored).
+3. Edit `EMAIL_FROM` in `docker-compose.prod.yml` to an address on the verified domain, e.g. `LendLoop <notifications@mail.example.com>`. Until a domain is verified, `onboarding@resend.dev` works but only delivers to the Resend account owner's own address.
+4. Start with the override (Mailpit is not started): `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate n8n`.
+5. Import/publish the workflows (section 3, the Mailpit SMTP credential is unused in resend mode) and restart n8n. Production n8n must also sit behind authentication and TLS.
+6. Verify: `docker compose exec -T n8n printenv EMAIL_PROVIDER` prints `resend`, trigger a borrow request, and check the Resend dashboard Logs. To go back: `docker compose up -d --force-recreate n8n`.
+
 ## 4. View mail
 
 http://localhost:8025 (Mailpit UI). API: `http://localhost:8025/api/v1/messages`.
@@ -76,10 +98,13 @@ http://localhost:8025 (Mailpit UI). API: `http://localhost:8025/api/v1/messages`
 ## 5. Smoke test
 
 ```bash
-pnpm smoke:n8n
+pnpm smoke:n8n          # mailpit provider
+pnpm smoke:n8n resend   # resend provider against a local fake Resend API (also: pnpm smoke:n8n:resend)
 ```
 
-Needs `npx convex dev` (local) and the stack above. It reads secrets only from `n8n/.env`, creates test data through the internal-only `convex/devSeed.ts`, and prints a PASS/FAIL table (exit code 1 on any failure). It checks: bad/missing/tampered/stale/future signatures give 401, invalid payload gives 400, a valid event gives 200 and exactly one email, a repeat gives `duplicate:true` and no second email, Convex -> n8n delivery end to end, the overdue workflow run twice yields exactly one `reminderLog` and one email, and an unknown event id makes the workflow fail and the error handler record an `automationFailures` row (this leaves one "open" smoke failure row in Admin > Automation; dismiss it there).
+Resend mode starts a fake Resend API on a free host port, recreates the n8n container with a temporary compose override (`EMAIL_PROVIDER=resend`, `RESEND_API_BASE` pointing at the fake, a dummy key; no real key needed), runs the same flows plus a Resend-500 and an unknown-provider check, and always restores the mailpit configuration afterwards. The fake listens on all interfaces for the duration of the run.
+
+Needs `npx convex dev` (local) and the stack above. It reads secrets only from `n8n/.env`, creates test data through the internal-only `convex/devSeed.ts`, and prints a PASS/FAIL table (exit code 1 on any failure). It checks: bad/missing/tampered/stale/future signatures give 401, invalid payload gives 400, a valid event gives 200 and exactly one email, a repeat gives `duplicate:true` and no second email, Convex -> n8n delivery end to end, the overdue workflow run twice yields exactly one `reminderLog` and one email, and an unknown event id makes the workflow fail and the error handler record an `automationFailures` row The script removes its own seeded rows (and the failure row) at the end via `devSeed:purgeSeedData` (scope `smoke`).
 
 The overdue workflow is run headlessly with the n8n CLI:
 
@@ -109,3 +134,7 @@ Replaying events that failed while n8n was down (CLI equivalent of the admin Rep
 - **"Credential not found" / email fails**: import `n8n/credentials/mailpit-smtp.json` (the name must be `LendLoop Mailpit SMTP`). A `getaddrinfo ENOTFOUND mailpit` error means the mailpit container is stopped.
 - **Events stuck failed in Convex**: Admin > Automation > Replay, or `devSeed:replayFailedEvents` locally. n8n dedupes by event id, so replay never sends a second email once one was sent.
 - **Reset everything**: `docker compose down -v` (deletes workflows, credentials, executions).
+
+## Demo data
+
+`pnpm seed:demo` creates a believable neighbourhood (6 neighbours, 15 tools across all categories, 3 Trusted Lenders, 2 upcoming loans, 1 in progress, 1 overdue, 1 pending request); it skips if already present. `pnpm seed:clean` deletes every seeded row (users with clerkId prefix `seed_`, `@example.test` emails, plus dependents). Real users are never touched. Dry run: `CONVEX_AGENT_MODE=anonymous npx convex run devSeed:purgeSeedData '{"dryRun":true}'`.

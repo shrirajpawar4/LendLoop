@@ -13,11 +13,15 @@ export function ToolPhoto({
   category: Category;
   className?: string;
 }) {
-  const box = `aspect-[4/3] w-full overflow-hidden ${className}`;
+  // The wrapper owns the aspect ratio and width (a plain div, so it fills its container, or stretches in a flex
+  // column even with negative margins). The image fills the wrapper, so no strip can show on any side.
+  const box = `aspect-[4/3] overflow-hidden ${className}`;
   if (photoUrl) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- Convex storage URL; unoptimized by design
-      <img src={photoUrl} alt={name} loading="lazy" className={`${box} object-cover`} />
+      <div className={box}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Convex storage URL; unoptimized by design */}
+        <img src={photoUrl} alt={name} loading="lazy" className="h-full w-full object-cover" />
+      </div>
     );
   }
   return (

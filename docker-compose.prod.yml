@@ -1,0 +1,14 @@
+# Production override: send real mail through Resend. Use together with the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Needs RESEND_API_KEY in n8n/.env (secret) and a Resend-verified sending domain for EMAIL_FROM.
+# Mailpit is not started (it is moved to an opt-in profile and n8n no longer waits for it).
+services:
+  n8n:
+    environment:
+      EMAIL_PROVIDER: resend
+      # Replace with an address on your verified Resend domain, e.g. notifications@mail.example.com.
+      EMAIL_FROM: "LendLoop <notifications@your-verified-domain.example>"
+      RESEND_API_BASE: https://api.resend.com
+    depends_on: !reset {}
+  mailpit:
+    profiles: ["mailpit"]

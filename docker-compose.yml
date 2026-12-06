@@ -14,6 +14,11 @@ services:
       NODE_FUNCTION_ALLOW_BUILTIN: crypto
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       GENERIC_TIMEZONE: UTC
+      # Email provider flag (non-secret). mailpit = local SMTP sink, resend = Resend HTTP API.
+      # RESEND_API_KEY is a secret and lives in n8n/.env only.
+      EMAIL_PROVIDER: mailpit
+      EMAIL_FROM: "LendLoop <notifications@lendloop.local>"
+      RESEND_API_BASE: https://api.resend.com
       TZ: UTC
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
