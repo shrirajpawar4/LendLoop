@@ -30,7 +30,7 @@ export function PublicToolGrid() {
           {shown.map((t) => (
             <li key={t._id} className="flex">
               <div className="flex-1 [&>a]:h-full">
-                <ToolCard id={t._id} name={t.name} category={t.category} available={t.available} />
+                <ToolCard id={t._id} name={t.name} category={t.category} available={t.available} photoUrl={t.photoUrl} />
               </div>
             </li>
           ))}

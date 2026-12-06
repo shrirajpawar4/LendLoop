@@ -68,7 +68,7 @@ describe("anonymous access", () => {
     await makeTool(env);
     const rows = await env.t.query(api.tools.listPublic, {});
     expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "available", "category", "name"]);
+    expect(Object.keys(rows[0]).sort()).toEqual(["_id", "available", "category", "name", "photoUrl"]);
     expect(JSON.stringify(rows)).not.toContain("owner");
   });
   it("create/update/delete/request tool -> UNAUTHENTICATED", async () => {

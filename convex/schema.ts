@@ -37,11 +37,13 @@ export default defineSchema({
     category: categoryValidator,
     condition: conditionValidator,
     description: v.string(),
+    photoId: v.optional(v.id("_storage")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_category", ["category"]),
+    .index("by_category", ["category"])
+    .index("by_photo", ["photoId"]),
 
   requests: defineTable({
     toolId: v.id("tools"),

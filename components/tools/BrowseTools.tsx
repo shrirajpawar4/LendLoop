@@ -53,6 +53,7 @@ export function BrowseTools() {
                   category={t.category}
                   condition={t.condition}
                   available={t.available}
+                  photoUrl={t.photoUrl}
                   owner={t.owner}
                 />
               </div>

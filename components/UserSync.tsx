@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth, useClerk } from "@clerk/nextjs";
 import { useConvexAuth, useMutation } from "convex/react";
 import { appConfig } from "@/config/app.config";
 import { api } from "@/convex/_generated/api";
@@ -19,7 +19,8 @@ import { PageSkeleton } from "@/components/ui/Skeleton";
  */
 export function UserSync({ children }: { children: ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
-  const { userId } = useAuth();
+  const { userId, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const ensureUser = useMutation(api.users.ensureUser);
   const [syncedFor, setSyncedFor] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ userId: string; message: string } | null>(null);
@@ -41,6 +42,25 @@ export function UserSync({ children }: { children: ReactNode }) {
   }, [isAuthenticated, userId, ensureUser, attempt]);
 
   if (isLoading) return <PageSkeleton />;
+
+  if (isSignedIn && !isAuthenticated) {
+    return (
+      <ErrorState
+        title="Session problem"
+        message="We couldn't verify your session with the server."
+        action={
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>
+              Try again
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void signOut({ redirectUrl: "/" })}>
+              Sign out
+            </Button>
+          </div>
+        }
+      />
+    );
+  }
 
   if (!isAuthenticated || !userId) {
     return (

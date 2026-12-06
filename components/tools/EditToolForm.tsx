@@ -30,9 +30,16 @@ export function EditToolForm() {
         description: tool.description,
       }}
       submitLabel="Save changes"
+      existingPhotoUrl={tool.photoUrl}
       cancelHref={`/tools/${toolId}`}
       onSubmit={async (values) => {
-        await update({ toolId, ...values });
+        const { photoId, removePhoto, ...fields } = values;
+        await update({
+          toolId,
+          ...fields,
+          ...(photoId ? { photoId } : {}),
+          ...(removePhoto ? { removePhoto: true } : {}),
+        });
         router.push(`/tools/${toolId}`);
       }}
     />

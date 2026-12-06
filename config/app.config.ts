@@ -9,7 +9,7 @@ export const appConfig = {
     signUpUrl: "/sign-up",
     // TODO(user): replace with your Clerk instance's Frontend API URL (Clerk dashboard ->
     // API keys / the 'convex' JWT template issuer). Auth will not work until you edit this.
-    jwtIssuerDomain: "https://YOUR-INSTANCE.clerk.accounts.dev",
+    jwtIssuerDomain: "https://evolved-anchovy-4620.clerk.accounts.dev",
     applicationID: "convex",
   },
   convex: {
@@ -25,6 +25,10 @@ export const appConfig = {
     outboxMaxAttempts: 5,
     backoffBaseSeconds: 30,
     deliveryTimeoutSeconds: 10,
+  },
+  photos: {
+    allowedTypes: ["image/jpeg", "image/png", "image/webp"],
+    maxBytes: 5 * 1024 * 1024,
   },
   reminders: {
     time: "09:00",

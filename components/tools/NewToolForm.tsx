@@ -13,7 +13,13 @@ export function NewToolForm() {
       submitLabel="List tool"
       cancelHref="/dashboard"
       onSubmit={async (values) => {
-        const id = await create(values);
+        const id = await create({
+          name: values.name,
+          category: values.category,
+          condition: values.condition,
+          description: values.description,
+          ...(values.photoId ? { photoId: values.photoId } : {}),
+        });
         router.push(`/tools/${id}`);
       }}
     />

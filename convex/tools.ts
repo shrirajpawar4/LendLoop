@@ -1,8 +1,15 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { requireToolOwner, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
-import { deleteToolCascade, activeLoansForTool, isToolAvailable } from "./lib/toolOps";
+import {
+  activeLoansForTool,
+  assertAttachablePhoto,
+  deleteToolCascade,
+  isToolAvailable,
+  photoUrlFor,
+} from "./lib/toolOps";
 import {
   categoryValidator,
   conditionValidator,
@@ -22,8 +29,18 @@ export const listPublic = query({
         name: t.name,
         category: t.category,
         available: await isToolAvailable(ctx, t._id, today),
+        photoUrl: await photoUrlFor(ctx, t),
       })),
     );
+  },
+});
+
+/** Returns a one-time upload URL for a tool photo. Any signed-in member. */
+export const generatePhotoUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireUser(ctx);
+    return await ctx.storage.generateUploadUrl();
   },
 });
 
@@ -48,6 +65,7 @@ export const list = query({
           description: t.description,
           owner: { name: owner?.name ?? "Unknown", isTrustedLender: owner?.isTrustedLender ?? false },
           available: await isToolAvailable(ctx, t._id, today),
+          photoUrl: await photoUrlFor(ctx, t),
         };
       }),
     );
@@ -74,6 +92,7 @@ export const get = query({
       },
       isOwner: t.ownerId === user._id,
       available: await isToolAvailable(ctx, t._id),
+      photoUrl: await photoUrlFor(ctx, t),
     };
   },
 });
@@ -96,6 +115,7 @@ export const listMine = query({
         condition: t.condition,
         description: t.description,
         available: await isToolAvailable(ctx, t._id, today),
+        photoUrl: await photoUrlFor(ctx, t),
       })),
     );
   },
@@ -121,10 +141,12 @@ export const create = mutation({
     category: categoryValidator,
     condition: conditionValidator,
     description: v.string(),
+    photoId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const fields = validateToolFields({ name: args.name, description: args.description });
+    if (args.photoId) await assertAttachablePhoto(ctx, args.photoId);
     const now = Date.now();
     return await ctx.db.insert("tools", {
       ownerId: user._id,
@@ -132,6 +154,7 @@ export const create = mutation({
       category: args.category,
       condition: args.condition,
       description: fields.description ?? args.description,
+      ...(args.photoId ? { photoId: args.photoId } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -145,12 +168,29 @@ export const update = mutation({
     category: v.optional(categoryValidator),
     condition: v.optional(conditionValidator),
     description: v.optional(v.string()),
+    photoId: v.optional(v.id("_storage")),
+    removePhoto: v.optional(v.boolean()),
   },
   handler: async (ctx, { toolId, ...rest }) => {
-    await requireToolOwner(ctx, toolId, { allowAdmin: true });
+    const { tool } = await requireToolOwner(ctx, toolId, { allowAdmin: true });
     const fields = validateToolFields({ name: rest.name, description: rest.description });
+    if (rest.photoId && rest.removePhoto) {
+      throw appError("VALIDATION", "Cannot set and remove a photo at the same time.");
+    }
+    let photoPatch: { photoId: Id<"_storage"> | undefined } | Record<string, never> = {};
+    if (rest.photoId) {
+      if (rest.photoId !== tool.photoId) {
+        await assertAttachablePhoto(ctx, rest.photoId, toolId);
+        if (tool.photoId) await ctx.storage.delete(tool.photoId);
+        photoPatch = { photoId: rest.photoId };
+      }
+    } else if (rest.removePhoto && tool.photoId) {
+      await ctx.storage.delete(tool.photoId);
+      photoPatch = { photoId: undefined };
+    }
     await ctx.db.patch(toolId, {
       ...fields,
+      ...photoPatch,
       ...(rest.category !== undefined ? { category: rest.category } : {}),
       ...(rest.condition !== undefined ? { condition: rest.condition } : {}),
       updatedAt: Date.now(),

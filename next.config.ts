@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  // Stop `next dev` from generating/updating AGENTS.md.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+};
 
 export default nextConfig;

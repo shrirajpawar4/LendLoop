@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/errors";
-import { deleteToolCascade } from "./lib/toolOps";
+import { deleteToolCascade, photoUrlFor } from "./lib/toolOps";
 import { loanView } from "./loans";
 import { todayUtc } from "./lib/validation";
 
@@ -21,6 +21,7 @@ export const listAllTools = query({
           condition: t.condition,
           owner: { _id: t.ownerId, name: owner?.name ?? "Unknown", email: owner?.email ?? null },
           createdAt: t.createdAt,
+          photoUrl: await photoUrlFor(ctx, t),
         };
       }),
     );

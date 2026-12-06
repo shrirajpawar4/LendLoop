@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { RequestForm } from "@/components/requests/RequestForm";
 import { CATEGORY_LABELS, CONDITION_LABELS } from "@/lib/labels";
+import { ToolPhoto } from "./ToolPhoto";
 import { BookedRanges } from "./BookedRanges";
 
 export function ToolDetail() {
@@ -39,6 +40,12 @@ export function ToolDetail() {
       </Link>
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
+          <ToolPhoto
+            photoUrl={tool.photoUrl}
+            name={tool.name}
+            category={tool.category}
+            className="max-w-xl rounded-lg border border-line"
+          />
           <div className="space-y-3">
             <h1 className="text-3xl font-semibold tracking-tight">{tool.name}</h1>
             <div className="flex flex-wrap items-center gap-2">
