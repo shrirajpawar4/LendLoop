@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/errors";
@@ -77,5 +78,91 @@ export const setTrustedLender = mutation({
     const user = await ctx.db.get(userId);
     if (!user) throw appError("NOT_FOUND", "User not found.");
     await ctx.db.patch(userId, { isTrustedLender: isTrusted });
+  },
+});
+
+const LIST_LIMIT = 50;
+
+/** Recent failed + pending outbox events (no payload / emails) and open n8n failures. */
+export const listAutomation = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const failed = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_status_nextAttempt", (q) => q.eq("status", "failed"))
+      .order("desc")
+      .take(LIST_LIMIT);
+    const pending = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_status_nextAttempt", (q) => q.eq("status", "pending"))
+      .order("desc")
+      .take(LIST_LIMIT);
+    const events = [...failed, ...pending]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((e) => ({
+        eventId: e.eventId,
+        type: e.type,
+        status: e.status,
+        attempts: e.attempts,
+        lastError: e.lastError ?? null,
+        subject: { type: e.subjectType, id: e.subjectId },
+        createdAt: e.createdAt,
+      }));
+    const open = await ctx.db
+      .query("automationFailures")
+      .withIndex("by_status", (q) => q.eq("status", "open"))
+      .order("desc")
+      .take(LIST_LIMIT);
+    const failures = open.map((f) => ({
+      _id: f._id,
+      executionId: f.executionId,
+      workflowName: f.workflowName,
+      failedAt: f.failedAt,
+      errorSummary: f.errorSummary,
+      lastNodeExecuted: f.lastNodeExecuted ?? null,
+      eventId: f.eventId ?? null,
+      createdAt: f.createdAt,
+    }));
+    return { events, failures };
+  },
+});
+
+/** Failed -> pending, attempts reset, delivery rescheduled. Safe: n8n claims by eventId. */
+export const replayEvent = mutation({
+  args: { eventId: v.string() },
+  handler: async (ctx, { eventId }) => {
+    await requireAdmin(ctx);
+    const event = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
+      .unique();
+    if (!event) throw appError("NOT_FOUND", "Event not found.");
+    if (event.status !== "failed") throw appError("CONFLICT", "Only failed events can be replayed.");
+    await ctx.db.patch(event._id, {
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: Date.now(),
+      lastError: undefined,
+      processedAt: undefined, // lets n8n claim it again
+    });
+    const linked = await ctx.db
+      .query("automationFailures")
+      .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
+      .collect();
+    for (const f of linked) {
+      if (f.status === "open") await ctx.db.patch(f._id, { status: "replayed" });
+    }
+    await ctx.scheduler.runAfter(0, internal.automation.deliver, { eventId });
+  },
+});
+
+export const dismissFailure = mutation({
+  args: { failureId: v.id("automationFailures") },
+  handler: async (ctx, { failureId }) => {
+    await requireAdmin(ctx);
+    const failure = await ctx.db.get(failureId);
+    if (!failure) throw appError("NOT_FOUND", "Failure not found.");
+    await ctx.db.patch(failureId, { status: "dismissed" });
   },
 });

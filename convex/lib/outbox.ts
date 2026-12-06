@@ -1,11 +1,11 @@
 import type { MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
 
 export type OutboxEventType = "request.created" | "request.approved" | "request.declined";
 
 /**
- * Inserts an outbox row. Phase 2: insert only (no delivery scheduling yet; Phase 4 adds
- * ctx.scheduler.runAfter to internal.automation.deliver here).
+ * Inserts an outbox row and schedules delivery to n8n (internal.automation.deliver).
  * Payload is data-minimized: recipient email/name, tool name, request id + dates.
  */
 export async function enqueueEvent(
@@ -42,5 +42,6 @@ export async function enqueueEvent(
     subjectId: args.request._id as string,
     createdAt: now,
   });
+  await ctx.scheduler.runAfter(0, internal.automation.deliver, { eventId });
   return eventId;
 }

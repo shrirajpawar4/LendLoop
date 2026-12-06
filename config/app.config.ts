@@ -25,6 +25,7 @@ export const appConfig = {
     outboxMaxAttempts: 5,
     backoffBaseSeconds: 30,
     deliveryTimeoutSeconds: 10,
+    claimLeaseSeconds: 600,
   },
   photos: {
     allowedTypes: ["image/jpeg", "image/png", "image/webp"],

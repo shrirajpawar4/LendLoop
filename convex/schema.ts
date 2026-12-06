@@ -103,6 +103,7 @@ export default defineSchema({
     createdAt: v.number(),
     deliveredAt: v.optional(v.number()),
     processedAt: v.optional(v.number()),
+    notifiedAt: v.optional(v.number()),
   })
     .index("by_eventId", ["eventId"])
     .index("by_status_nextAttempt", ["status", "nextAttemptAt"])
@@ -133,5 +134,6 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_status", ["status"])
-    .index("by_eventId", ["eventId"]),
+    .index("by_eventId", ["eventId"])
+    .index("by_executionId", ["executionId"]),
 });

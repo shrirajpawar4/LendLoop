@@ -209,11 +209,121 @@ function LendersTab() {
   );
 }
 
-function AutomationTab() {
+function AutomationEventRow({
+  e,
+}: {
+  e: {
+    eventId: string;
+    type: string;
+    status: string;
+    attempts: number;
+    lastError: string | null;
+    subject: { type: string; id: string };
+    createdAt: number;
+  };
+}) {
+  const replay = useMutation(api.admin.replayEvent);
+  const { busy, error, run } = useAction();
   return (
-    <EmptyState
-      title="Automation is coming soon"
-      description="Failed notification events and n8n workflow failures, with replay controls, will appear here once the automation pipeline arrives in Phase 4/5."
-    />
+    <Card className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <p className="flex items-center gap-2 font-semibold">
+            {e.type}
+            <Badge tone={e.status === "failed" ? "danger" : "warn"}>{e.status}</Badge>
+          </p>
+          <p className="text-sm text-muted">
+            {e.subject.type} {e.subject.id} - {e.attempts} attempt{e.attempts === 1 ? "" : "s"} -{" "}
+            {new Date(e.createdAt).toLocaleString()}
+          </p>
+          {e.lastError && <p className="text-sm text-danger-ink">{e.lastError}</p>}
+        </div>
+        {e.status === "failed" && (
+          <Button size="sm" disabled={busy} onClick={() => void run(() => replay({ eventId: e.eventId }))}>
+            Replay
+          </Button>
+        )}
+      </div>
+      <InlineError message={error} />
+    </Card>
+  );
+}
+
+function AutomationFailureRow({
+  f,
+}: {
+  f: {
+    _id: Id<"automationFailures">;
+    executionId: string;
+    workflowName: string;
+    failedAt: number;
+    errorSummary: string;
+    lastNodeExecuted: string | null;
+    eventId: string | null;
+  };
+}) {
+  const dismiss = useMutation(api.admin.dismissFailure);
+  const { busy, error, run } = useAction();
+  return (
+    <Card className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <p className="font-semibold">{f.workflowName}</p>
+          <p className="text-sm text-muted">
+            Execution {f.executionId}
+            {f.lastNodeExecuted ? ` - node ${f.lastNodeExecuted}` : ""} - {new Date(f.failedAt).toLocaleString()}
+          </p>
+          <p className="text-sm text-danger-ink">{f.errorSummary}</p>
+        </div>
+        <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => dismiss({ failureId: f._id }))}>
+          Dismiss
+        </Button>
+      </div>
+      <InlineError message={error} />
+    </Card>
+  );
+}
+
+function AutomationTab() {
+  const data = useQuery(api.admin.listAutomation);
+  if (data === undefined) return <ListSkeleton />;
+  if (data.events.length === 0 && data.failures.length === 0) {
+    return <EmptyState title="All clear" description="No failed or pending notification events, and no workflow failures." />;
+  }
+  return (
+    <div className="space-y-8">
+      <section aria-labelledby="auto-events" className="space-y-3">
+        <h2 id="auto-events" className="text-lg font-semibold">
+          Notification events
+        </h2>
+        {data.events.length === 0 ? (
+          <p className="text-sm text-muted">No failed or pending events.</p>
+        ) : (
+          <ul className="space-y-3">
+            {data.events.map((e) => (
+              <li key={e.eventId}>
+                <AutomationEventRow e={e} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="auto-failures" className="space-y-3">
+        <h2 id="auto-failures" className="text-lg font-semibold">
+          Workflow failures
+        </h2>
+        {data.failures.length === 0 ? (
+          <p className="text-sm text-muted">No open workflow failures.</p>
+        ) : (
+          <ul className="space-y-3">
+            {data.failures.map((f) => (
+              <li key={f._id}>
+                <AutomationFailureRow f={f} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
