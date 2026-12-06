@@ -42,10 +42,10 @@ export const removeTool = mutation({
 export const listAllLoans = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    const admin = await requireAdmin(ctx);
     const today = todayUtc();
     const loans = await ctx.db.query("loans").order("desc").collect();
-    return await Promise.all(loans.map((l) => loanView(ctx, l, today)));
+    return await Promise.all(loans.map((l) => loanView(ctx, l, today, admin._id)));
   },
 });
 

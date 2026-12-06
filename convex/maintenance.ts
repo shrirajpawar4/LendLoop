@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
+import { FALLBACK_DISPLAY_NAME, looksLikeEmailLocalPart } from "./lib/validation";
 
 const ORPHAN_AGE_MS = 24 * 3600 * 1000;
 const BATCH = 200;
@@ -34,5 +35,25 @@ export const cleanupOrphanPhotos = internalMutation({
       });
     }
     return { scanned: files.length, deleted };
+  },
+});
+
+/**
+ * One-off, INTERNAL (CLI: `npx convex run maintenance:backfillDisplayNames '{"dryRun":true}'`).
+ * Users whose name is just their email local part (contains "+" or equals the email prefix) get the
+ * "Neighbor" fallback, unless they chose the name themselves. Returns counts; idempotent.
+ */
+export const backfillDisplayNames = internalMutation({
+  args: { dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, { dryRun }) => {
+    const users = await ctx.db.query("users").collect();
+    let patched = 0;
+    for (const u of users) {
+      if (u.nameEdited || u.name === FALLBACK_DISPLAY_NAME) continue;
+      if (!looksLikeEmailLocalPart(u.name, u.email)) continue;
+      patched++;
+      if (!dryRun) await ctx.db.patch(u._id, { name: FALLBACK_DISPLAY_NAME });
+    }
+    return { dryRun: dryRun === true, total: users.length, patched, unchanged: users.length - patched };
   },
 });

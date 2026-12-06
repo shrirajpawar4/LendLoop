@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AvailabilityBadge, Badge, TrustedBadge } from "@/components/ui/Badge";
+import { AvailabilityBadge, TrustedBadge } from "@/components/ui/Badge";
 import { ToolPhoto } from "./ToolPhoto";
 import { CATEGORY_LABELS, CONDITION_LABELS, type Category, type Condition } from "@/lib/labels";
 
@@ -10,42 +10,46 @@ type Props = {
   available: boolean;
   photoUrl?: string | null;
   condition?: Condition;
-  owner?: { name: string; isTrustedLender: boolean };
+  owner?: { name: string; isTrustedLender: boolean; isYou?: boolean };
+  isMine?: boolean;
 };
 
-export function ToolCard({ id, name, category, available, photoUrl, condition, owner }: Props) {
+/**
+ * Compact catalogue card. Fixed structure so cards in a row match: 4:3 image, two-line name, one meta
+ * line, and a fixed-height footer (availability + owner).
+ */
+export function ToolCard({ id, name, category, available, photoUrl, condition, owner, isMine }: Props) {
   return (
     <Link
       href={`/tools/${id}`}
-      className="group flex flex-col gap-3 rounded-lg border border-line bg-panel p-5 transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="group flex h-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xs transition-shadow hover:border-line-strong hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      <ToolPhoto photoUrl={photoUrl} name={name} category={category} className="-mx-5 -mt-5 rounded-t-lg" />
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-base font-semibold leading-snug group-hover:text-accent-ink">{name}</h3>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge>{CATEGORY_LABELS[category]}</Badge>
-        {condition && <span className="text-xs text-muted">{CONDITION_LABELS[condition]}</span>}
-      </div>
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-        <AvailabilityBadge available={available} />
-        {owner && (
-          <span className="flex items-center gap-2 text-xs text-muted">
-            {owner.name}
-            {owner.isTrustedLender && <TrustedBadge />}
+      <div className="relative">
+        <ToolPhoto photoUrl={photoUrl} name={name} category={category} />
+        {isMine && (
+          <span className="absolute left-2 top-2 rounded-full bg-ink px-2.5 py-0.5 text-[0.75rem] font-semibold leading-5 text-white shadow-sm">
+            Yours
           </span>
         )}
       </div>
+      <div className="flex flex-1 flex-col gap-1 p-3 sm:p-4">
+        <h3 className="line-clamp-2 min-h-[2.7em] font-sans text-[0.9375rem] font-semibold leading-snug group-hover:text-accent-ink">
+          {name}
+        </h3>
+        <p className="truncate text-[0.8125rem] text-muted">
+          {CATEGORY_LABELS[category]}
+          {condition ? ` · ${CONDITION_LABELS[condition]}` : ""}
+        </p>
+        <div className="mt-auto flex h-8 items-center justify-between gap-2 pt-2">
+          <AvailabilityBadge available={available} />
+          {owner && !isMine && (
+            <span className="flex min-w-0 items-center gap-1 text-[0.8125rem] text-muted">
+              <span className="truncate">{owner.isYou ? "You" : owner.name}</span>
+              {owner.isTrustedLender && <TrustedBadge compact />}
+            </span>
+          )}
+        </div>
+      </div>
     </Link>
-  );
-}
-
-export function ToolGridSkeleton() {
-  return (
-    <div role="status" aria-label="Loading tools" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="h-64 animate-pulse rounded-lg bg-line/70 motion-reduce:animate-none" />
-      ))}
-    </div>
   );
 }

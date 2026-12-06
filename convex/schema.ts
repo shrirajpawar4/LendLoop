@@ -25,6 +25,9 @@ export default defineSchema({
     name: v.string(),
     role: v.union(v.literal("admin"), v.literal("user")),
     isTrustedLender: v.boolean(),
+    // True once the user has set their own display name (users.updateProfile); ensureUser then stops
+    // overwriting it from the Clerk claim.
+    nameEdited: v.optional(v.boolean()),
     createdAt: v.number(),
   })
     .index("by_clerkId", ["clerkId"])

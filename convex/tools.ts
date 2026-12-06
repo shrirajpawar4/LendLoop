@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireToolOwner, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
+import { partyView } from "./lib/parties";
 import {
   activeLoansForTool,
   assertAttachablePhoto,
@@ -48,7 +49,7 @@ export const generatePhotoUploadUrl = mutation({
 export const list = query({
   args: { category: v.optional(categoryValidator) },
   handler: async (ctx, { category }) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const today = todayUtc();
     const q = category
       ? ctx.db.query("tools").withIndex("by_category", (i) => i.eq("category", category))
@@ -63,7 +64,8 @@ export const list = query({
           category: t.category,
           condition: t.condition,
           description: t.description,
-          owner: { name: owner?.name ?? "Unknown", isTrustedLender: owner?.isTrustedLender ?? false },
+          owner: partyView(owner, user._id),
+          isMine: t.ownerId === user._id,
           available: await isToolAvailable(ctx, t._id, today),
           photoUrl: await photoUrlFor(ctx, t),
         };

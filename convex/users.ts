@@ -1,7 +1,9 @@
+import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { getCurrentUser, requireIdentity } from "./lib/auth";
+import { getCurrentUser, requireIdentity, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { getOptionalSecret } from "./lib/secrets";
+import { displayNameFromClaim, validateDisplayName } from "./lib/validation";
 
 function parseAdminEmails(raw: string | undefined): string[] {
   return (raw ?? "")
@@ -32,7 +34,7 @@ export const ensureUser = mutation({
     const email = rawEmail.toLowerCase();
     const verifiedClaim = identity.emailVerified ?? claims["email_verified"];
     const emailVerified = verifiedClaim === true || verifiedClaim === "true";
-    const name = identity.name?.trim() || email.split("@")[0] || "User";
+    const claimName = displayNameFromClaim(identity.name, email);
     const shouldBeAdmin =
       emailVerified && parseAdminEmails(getOptionalSecret("ADMIN_EMAILS")).includes(email);
 
@@ -41,7 +43,8 @@ export const ensureUser = mutation({
       await ctx.db.patch(existing._id, {
         email,
         emailVerified,
-        name,
+        // A name the user chose themselves is never overwritten by the Clerk claim.
+        ...(existing.nameEdited ? {} : { name: claimName }),
         ...(shouldBeAdmin && existing.role !== "admin" ? { role: "admin" as const } : {}),
       });
       return existing._id;
@@ -50,7 +53,7 @@ export const ensureUser = mutation({
       clerkId: identity.subject,
       email,
       emailVerified,
-      name,
+      name: claimName,
       role: shouldBeAdmin ? "admin" : "user",
       isTrustedLender: false,
       createdAt: Date.now(),
@@ -71,5 +74,19 @@ export const me = query({
       role: user.role,
       isTrustedLender: user.isTrustedLender,
     };
+  },
+});
+
+/**
+ * Sets the caller's own display name. Own row only (identity from the JWT, no user id arg).
+ * Trimmed, 2-50 characters, not an email address; VALIDATION otherwise.
+ */
+export const updateProfile = mutation({
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    const user = await requireUser(ctx);
+    const clean = validateDisplayName(name);
+    await ctx.db.patch(user._id, { name: clean, nameEdited: true });
+    return clean;
   },
 });

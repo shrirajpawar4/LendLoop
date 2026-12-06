@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { BrowseTools } from "@/components/tools/BrowseTools";
-import { ToolGridSkeleton } from "@/components/tools/ToolCard";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<ToolGridSkeleton />}>
+    <Suspense fallback={<PageSkeleton />}>
       <BrowseTools />
     </Suspense>
   );

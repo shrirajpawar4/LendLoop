@@ -118,7 +118,7 @@ describe("tool authorization", () => {
     const list = await env.borrower.query(api.tools.list, {});
     const detail = await env.borrower.query(api.tools.get, { toolId });
     expect(JSON.stringify([list, detail])).not.toContain("owner@example.com");
-    expect(list[0].owner).toEqual({ name: "Olive Owner", isTrustedLender: false });
+    expect(list[0].owner).toEqual({ name: "Olive Owner", isTrustedLender: false, isYou: false });
   });
   it("list filters by category", async () => {
     const env = setup();

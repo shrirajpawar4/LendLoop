@@ -12,7 +12,7 @@ The photos illustrate the tool category and may show a different brand or model 
 
 | File | Demo tool | Source | Author | License |
 | --- | --- | --- | --- | --- |
-| `dewalt-drill.jpg` | DeWalt 20V Cordless Drill | [Commons file page](https://commons.wikimedia.org/wiki/File:Cordless_electric_(screw)_drill.jpg) | Fructibus | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `dewalt-drill.jpg` | Black+Decker Cordless Drill | [Commons file page](https://commons.wikimedia.org/wiki/File:Cordless_electric_(screw)_drill.jpg) | Fructibus | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `circular-saw.jpg` | Bosch Circular Saw | [Commons file page](https://commons.wikimedia.org/wiki/File:DeWalt_circular_saw_in_use.jpg) | simplicity hunter | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `orbital-sander.jpg` | Makita Random Orbital Sander | [Commons file page](https://commons.wikimedia.org/wiki/File:Random_orbit_sander.jpg) | Dave Pape | Public domain |
 | `leaf-blower.jpg` | Ryobi Cordless Leaf Blower | [Commons file page](https://commons.wikimedia.org/wiki/File:Moscow,_Stihl_BG_86_leaf_blower,_Oct_2026_04.jpg) | Retired electrician | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

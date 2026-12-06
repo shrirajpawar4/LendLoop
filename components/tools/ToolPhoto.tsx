@@ -1,7 +1,8 @@
 import type { Category } from "@/lib/labels";
 import { CATEGORY_LABELS } from "@/lib/labels";
+import { CATEGORY_TINTS, CategoryIcon } from "./CategoryIcon";
 
-/** Fixed-aspect tool photo, or an accent-tinted category tile when there is no photo. */
+/** Fixed-aspect tool photo, or a soft category-tinted icon tile when there is no photo. */
 export function ToolPhoto({
   photoUrl,
   name,
@@ -18,9 +19,10 @@ export function ToolPhoto({
   const box = `aspect-[4/3] overflow-hidden ${className}`;
   if (photoUrl) {
     return (
-      <div className={box}>
+      // bg-line is the placeholder colour while the image loads.
+      <div className={`${box} bg-line`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Convex storage URL; unoptimized by design */}
-        <img src={photoUrl} alt={name} loading="lazy" className="h-full w-full object-cover" />
+        <img src={photoUrl} alt={name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
       </div>
     );
   }
@@ -28,20 +30,9 @@ export function ToolPhoto({
     <div
       role="img"
       aria-label={`${CATEGORY_LABELS[category]} (no photo)`}
-      className={`${box} flex items-center justify-center bg-accent-soft text-accent-ink`}
+      className={`${box} flex items-center justify-center ${CATEGORY_TINTS[category]}`}
     >
-      <svg
-        viewBox="0 0 24 24"
-        className="h-10 w-10"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
-      </svg>
+      <CategoryIcon category={category} className="h-9 w-9 opacity-80 sm:h-11 sm:w-11" />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { latestNotificationStatus } from "./lib/activity";
 import { requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { enqueueEvent } from "./lib/outbox";
+import { partyView } from "./lib/parties";
 import { requireRequestBorrower, requireRequestLender } from "./lib/permissions";
 import { activeLoansForTool } from "./lib/toolOps";
 import {
@@ -163,7 +164,7 @@ export const listMine = query({
           toolId: r.toolId,
           toolName: tool?.name ?? "Deleted tool",
           toolDeleted: tool === null,
-          lender: { name: lender?.name ?? "Unknown", isTrustedLender: lender?.isTrustedLender ?? false },
+          lender: partyView(lender, user._id),
           startDate: r.startDate,
           endDate: r.endDate,
           status: r.status,
@@ -196,7 +197,7 @@ export const listIncoming = query({
           _id: r._id,
           toolId: r.toolId,
           toolName: tool?.name ?? "Deleted tool",
-          borrower: { name: borrower?.name ?? "Unknown", isTrustedLender: borrower?.isTrustedLender ?? false },
+          borrower: partyView(borrower, user._id),
           startDate: r.startDate,
           endDate: r.endDate,
           status: r.status,

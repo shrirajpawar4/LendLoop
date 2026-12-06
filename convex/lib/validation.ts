@@ -36,7 +36,41 @@ export const LIMITS = {
   descriptionMax: 1000,
   messageMax: 500,
   maxRangeDays: 60,
+  displayNameMin: 2,
+  displayNameMax: 50,
 } as const;
+
+/** Shown for users who have no real name. Never derived from the email. */
+export const FALLBACK_DISPLAY_NAME = "Neighbor";
+
+/** Trims and validates a user-chosen display name. Throws VALIDATION. */
+export function validateDisplayName(raw: string): string {
+  const name = raw.trim().replace(/\s+/g, " ");
+  if (name.length < LIMITS.displayNameMin || name.length > LIMITS.displayNameMax) {
+    throw appError(
+      "VALIDATION",
+      `Name must be ${LIMITS.displayNameMin} to ${LIMITS.displayNameMax} characters.`,
+    );
+  }
+  if (name.includes("@")) {
+    throw appError("VALIDATION", "Name can't be an email address.");
+  }
+  return name;
+}
+
+/** True when `name` is just the email's local part (or contains a plus-tag), i.e. not a real name. */
+export function looksLikeEmailLocalPart(name: string, email: string): boolean {
+  const n = name.trim().toLowerCase();
+  return n.length === 0 || n.includes("@") || n.includes("+") || n === email.split("@")[0].toLowerCase();
+}
+
+/** Display name from a Clerk identity claim, or the fallback when it is empty or email-like. */
+export function displayNameFromClaim(claim: string | undefined, email: string): string {
+  const n = (claim ?? "").trim().replace(/\s+/g, " ").slice(0, LIMITS.displayNameMax);
+  return n.length >= LIMITS.displayNameMin && !n.includes("@") && n.toLowerCase() !== email.split("@")[0].toLowerCase()
+    ? n
+    : FALLBACK_DISPLAY_NAME;
+}
 
 const MS_PER_DAY = 86_400_000;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

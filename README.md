@@ -281,3 +281,5 @@ This is an MVP. Before real use, consider:
 - Replay protection relies on timestamp tolerance and idempotent claims; there is no nonce store.
 - n8n runs single-node with SQLite in this repo; production scaling is described, not implemented.
 - Email delivery is at-least-once (see the claim lease note).
+- **Browse search is client-side.** The search box filters the authorized `tools.list` result in the browser by name. That is fine at MVP scale; a large catalogue would need a server search index and pagination.
+- A member's display name comes from their Clerk name, falling back to "Neighbor" (never the email). Setting a name on the Profile page (`users.updateProfile`) wins over the Clerk claim from then on.

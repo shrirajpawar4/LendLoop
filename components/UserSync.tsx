@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { useConvexAuth, useMutation } from "convex/react";
@@ -12,15 +12,22 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 
+type SyncState = { ready: boolean; failed: boolean; retry: () => void };
+const SyncContext = createContext<SyncState>({ ready: false, failed: false, retry: () => {} });
+
+/** True once the signed-in user's row exists, so member queries are safe to run (used by the app shell). */
+export function useUserReady() {
+  return useContext(SyncContext).ready;
+}
+
 /**
- * Calls users.ensureUser once per signed-in user and renders children only after it completes.
+ * Calls users.ensureUser once per signed-in user and exposes "ready" through context. It renders no UI,
+ * so the app shell (header and tab bar) can stay mounted while the user syncs.
  * "Ready" is keyed by Clerk user id, so it is false again after sign-out or a user switch.
- * Signed-out visitors get a sign-in prompt instead of an endless loading state.
  */
-export function UserSync({ children }: { children: ReactNode }) {
-  const { isLoading, isAuthenticated } = useConvexAuth();
-  const { userId, isSignedIn } = useAuth();
-  const { signOut } = useClerk();
+export function UserSyncProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useConvexAuth();
+  const { userId } = useAuth();
   const ensureUser = useMutation(api.users.ensureUser);
   const [syncedFor, setSyncedFor] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ userId: string; message: string } | null>(null);
@@ -40,6 +47,37 @@ export function UserSync({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [isAuthenticated, userId, ensureUser, attempt]);
+
+  const state: SyncState = {
+    ready: isAuthenticated && !!userId && syncedFor === userId,
+    failed: !!userId && failure?.userId === userId,
+    retry: () => {
+      setFailure(null);
+      setAttempt((a) => a + 1);
+    },
+  };
+  // Stash the message for the gate through a second context value.
+  return (
+    <SyncContext.Provider value={state}>
+      <FailureContext.Provider value={failure && failure.userId === userId ? failure.message : null}>
+        {children}
+      </FailureContext.Provider>
+    </SyncContext.Provider>
+  );
+}
+
+const FailureContext = createContext<string | null>(null);
+
+/**
+ * Page-level gate inside the shell: skeleton while loading/syncing, a sign-in prompt for signed-out
+ * visitors, error states for session or sync problems, otherwise the page.
+ */
+export function UserSync({ children }: { children: ReactNode }) {
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { userId, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
+  const { ready, failed, retry } = useContext(SyncContext);
+  const failureMessage = useContext(FailureContext);
 
   if (isLoading) return <PageSkeleton />;
 
@@ -76,20 +114,13 @@ export function UserSync({ children }: { children: ReactNode }) {
     );
   }
 
-  if (failure && failure.userId === userId) {
+  if (failed) {
     return (
       <ErrorState
         title="Couldn't set up your account"
-        message={failure.message}
+        message={failureMessage ?? "Failed to set up your account."}
         action={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setFailure(null);
-              setAttempt((a) => a + 1);
-            }}
-          >
+          <Button variant="secondary" size="sm" onClick={retry}>
             Try again
           </Button>
         }
@@ -97,6 +128,6 @@ export function UserSync({ children }: { children: ReactNode }) {
     );
   }
 
-  if (syncedFor !== userId) return <PageSkeleton />;
+  if (!ready) return <PageSkeleton />;
   return <>{children}</>;
 }

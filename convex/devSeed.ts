@@ -10,12 +10,13 @@ import type { Id } from "./_generated/dataModel";
 import type { Category, Condition } from "./lib/validation";
 import { internal } from "./_generated/api";
 import { enqueueEvent } from "./lib/outbox";
+import { deleteToolCascade } from "./lib/toolOps";
 
 type Seeded = { name: string; category: Category; condition: Condition; description: string };
 
 /** Believable tools (matching category, condition, one-line description). No tags in visible text. */
 const SEED_TOOLS: Seeded[] = [
-  { name: "DeWalt 20V Cordless Drill", category: "power_tools", condition: "good", description: "Drill/driver with two batteries, charger and a basic bit set." },
+  { name: "Black+Decker Cordless Drill", category: "power_tools", condition: "good", description: "Drill/driver with two batteries, charger and a basic bit set." },
   { name: "Bosch Circular Saw 7-1/4\"", category: "power_tools", condition: "like_new", description: "Corded saw with a fresh carbide blade and a rip guide." },
   { name: "Makita Random Orbital Sander", category: "power_tools", condition: "good", description: "5-inch sander with dust bag and a few sanding discs." },
   { name: "Ryobi Cordless Leaf Blower", category: "garden", condition: "good", description: "Battery blower, good for patios and gutters. Battery included." },
@@ -48,7 +49,7 @@ const SEED_PEOPLE: Array<{ name: string; slug: string }> = [
 
 /** Demo tool name -> file in scripts/demo-photos (credits in scripts/demo-photos/CREDITS.md). */
 const DEMO_PHOTO_SLUGS: Record<string, string> = {
-  "DeWalt 20V Cordless Drill": "dewalt-drill",
+  "Black+Decker Cordless Drill": "dewalt-drill",
   "Bosch Circular Saw 7-1/4\"": "circular-saw",
   "Makita Random Orbital Sander": "orbital-sander",
   "Ryobi Cordless Leaf Blower": "leaf-blower",
@@ -314,5 +315,110 @@ export const purgeSeedData = internalMutation({
     for (const t of toolRows) if (t.photoId) await ctx.storage.delete(t.photoId);
     for (const row of [...failures, ...logRows, ...eventRows, ...loanRows, ...requestRows, ...toolRows, ...users]) await ctx.db.delete(row._id);
     return { dryRun: false, ...counts };
+  },
+});
+
+/**
+ * DEV ONLY, INTERNAL (CLI: `npx convex run devSeed:setUserRole '{"email":"...","role":"admin"}'`).
+ * Temporarily promote/demote a user, e.g. to capture admin screenshots with a throwaway Clerk test
+ * identity. Not callable from clients; admin checks in the app are untouched.
+ */
+export const setUserRole = internalMutation({
+  args: { email: v.string(), role: v.union(v.literal("admin"), v.literal("user")) },
+  handler: async (ctx, { email, role }) => {
+    const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).first();
+    if (!user) throw new Error(`No user with email ${email}`);
+    await ctx.db.patch(user._id, { role });
+    return { email, role };
+  },
+});
+
+/**
+ * DEV ONLY, INTERNAL. Gives a real (e.g. Clerk test) user realistic activity: the user borrows an
+ * in-progress demo tool, has a pending outgoing request, and owns tools with one pending incoming request
+ * and one active loan to a demo neighbour. Requires the user to already own >= 2 tools and demo data
+ * (`seedDemo`) to exist. Idempotent: skips if the user already has any request or loan.
+ */
+export const seedTestUserActivity = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const me = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).first();
+    if (!me) throw new Error(`No user with email ${email}`);
+    const existing = await ctx.db.query("requests").withIndex("by_borrower", (q) => q.eq("borrowerId", me._id)).first();
+    if (existing) return { skipped: true as const };
+    const mine = await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", me._id)).collect();
+    if (mine.length < 2) throw new Error("User must own at least 2 tools first");
+    const demoPrefix = `${SEED_PREFIX}demo_`;
+    const neighbours = await ctx.db.query("users").withIndex("by_clerkId", (q) => q.gte("clerkId", demoPrefix).lt("clerkId", `${demoPrefix}￿`)).collect();
+    if (neighbours.length < 3) throw new Error("Run seedDemo first");
+    const now = Date.now();
+    const allTools = await ctx.db.query("tools").collect();
+    const demoTools = allTools.filter((t) => neighbours.some((n) => n._id === t.ownerId));
+    const byName = (n: string) => demoTools.find((t) => t.name === n)!;
+    const borrowed = byName("Bosch Circular Saw 7-1/4\"");
+    const wanted = byName("Makita Random Orbital Sander");
+
+    // 1. I borrow a demo tool (active loan, in progress).
+    const b = { toolId: borrowed._id, borrowerId: me._id, lenderId: borrowed.ownerId, startDate: isoDate(-1), endDate: isoDate(4) };
+    const reqB = await ctx.db.insert("requests", { ...b, status: "approved", message: "Weekend deck project.", createdAt: now - 3 * 86400000, decidedAt: now - 2 * 86400000 });
+    await ctx.db.insert("loans", { ...b, requestId: reqB, status: "active", createdAt: now - 2 * 86400000 });
+    // 2. My pending outgoing request.
+    await ctx.db.insert("requests", {
+      toolId: wanted._id, borrowerId: me._id, lenderId: wanted.ownerId, startDate: isoDate(8), endDate: isoDate(10),
+      status: "pending", message: "Refinishing a table, could I pick it up Saturday?", createdAt: now - 7200000,
+    });
+    // 3. Pending incoming request on my first tool.
+    await ctx.db.insert("requests", {
+      toolId: mine[0]._id, borrowerId: neighbours[1]._id, lenderId: me._id, startDate: isoDate(6), endDate: isoDate(9),
+      status: "pending", message: "Would love to borrow this for the weekend, I can pick up anytime.", createdAt: now - 3600000,
+    });
+    // 4. Active loan of my second tool to a neighbour.
+    const l = { toolId: mine[1]._id, borrowerId: neighbours[2]._id, lenderId: me._id, startDate: isoDate(-2), endDate: isoDate(3) };
+    const reqL = await ctx.db.insert("requests", { ...l, status: "approved", createdAt: now - 4 * 86400000, decidedAt: now - 3 * 86400000 });
+    const loanId = await ctx.db.insert("loans", { ...l, requestId: reqL, status: "active", createdAt: now - 3 * 86400000 });
+    return { skipped: false as const, borrowedLoanToolId: borrowed._id, ownedLoanId: loanId, borrowedToolId: borrowed._id };
+  },
+});
+
+/**
+ * DEV ONLY, INTERNAL. Renames a tool by exact name (e.g. after a demo-data rename). Returns the count.
+ */
+export const renameTool = internalMutation({
+  args: { from: v.string(), to: v.string() },
+  handler: async (ctx, { from, to }) => {
+    const all = await ctx.db.query("tools").collect();
+    const rows = all.filter((t) => t.name === from);
+    for (const t of rows) await ctx.db.patch(t._id, { name: to, updatedAt: Date.now() });
+    return { renamed: rows.length };
+  },
+});
+
+/**
+ * DEV ONLY, INTERNAL. Removes duplicate listings (same exact name) owned by one user, keeping the copy
+ * with the most requests/loans (ties: the oldest). Copies with active loans are never deleted.
+ */
+export const removeDuplicateTools = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const me = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).first();
+    if (!me) throw new Error(`No user with email ${email}`);
+    const mine = await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", me._id)).collect();
+    const weight = async (toolId: Id<"tools">) =>
+      (await ctx.db.query("requests").withIndex("by_tool_status", (q) => q.eq("toolId", toolId)).collect()).length +
+      (await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", toolId)).collect()).length;
+    const groups = new Map<string, typeof mine>();
+    for (const t of mine) groups.set(t.name, [...(groups.get(t.name) ?? []), t]);
+    const removed: string[] = [];
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const scored = await Promise.all(group.map(async (t) => ({ t, w: await weight(t._id) })));
+      scored.sort((a, b) => b.w - a.w || a.t.createdAt - b.t.createdAt);
+      for (const { t, w } of scored.slice(1)) {
+        if (w > 0 && (await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", t._id).eq("status", "active")).first())) continue;
+        await deleteToolCascade(ctx, t);
+        removed.push(t.name);
+      }
+    }
+    return { removed };
   },
 });

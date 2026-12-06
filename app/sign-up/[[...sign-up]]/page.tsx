@@ -1,9 +1,10 @@
 import { SignUp } from "@clerk/nextjs";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 export default function Page() {
   return (
-    <main className="flex min-h-screen items-center justify-center">
+    <AuthShell title="Join your neighborhood." subtitle="Make an account to borrow tools or share the ones gathering dust.">
       <SignUp />
-    </main>
+    </AuthShell>
   );
 }
