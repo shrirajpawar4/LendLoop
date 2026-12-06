@@ -13,6 +13,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_outbox from "../lib/outbox.js";
 import type * as lib_permissions from "../lib/permissions.js";
+import type * as lib_secrets from "../lib/secrets.js";
 import type * as lib_toolOps from "../lib/toolOps.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as loans from "../loans.js";
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   "lib/errors": typeof lib_errors;
   "lib/outbox": typeof lib_outbox;
   "lib/permissions": typeof lib_permissions;
+  "lib/secrets": typeof lib_secrets;
   "lib/toolOps": typeof lib_toolOps;
   "lib/validation": typeof lib_validation;
   loans: typeof loans;

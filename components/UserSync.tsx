@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { useConvexAuth, useMutation } from "convex/react";
+import { appConfig } from "@/config/app.config";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
 import { buttonClasses, Button } from "@/components/ui/Button";
@@ -47,7 +48,7 @@ export function UserSync({ children }: { children: ReactNode }) {
         title="Sign in to continue"
         description="You need a LendLoop account to see this page."
         action={
-          <Link href="/sign-in" className={buttonClasses("primary")}>
+          <Link href={appConfig.clerk.signInUrl} className={buttonClasses("primary")}>
             Sign in
           </Link>
         }

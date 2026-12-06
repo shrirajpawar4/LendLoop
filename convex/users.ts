@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { getCurrentUser, requireIdentity } from "./lib/auth";
 import { appError } from "./lib/errors";
+import { getOptionalSecret } from "./lib/secrets";
 
 function parseAdminEmails(raw: string | undefined): string[] {
   return (raw ?? "")
@@ -33,7 +34,7 @@ export const ensureUser = mutation({
     const emailVerified = verifiedClaim === true || verifiedClaim === "true";
     const name = identity.name?.trim() || email.split("@")[0] || "User";
     const shouldBeAdmin =
-      emailVerified && parseAdminEmails(process.env.ADMIN_EMAILS).includes(email);
+      emailVerified && parseAdminEmails(getOptionalSecret("ADMIN_EMAILS")).includes(email);
 
     const existing = await getCurrentUser(ctx);
     if (existing) {

@@ -1,0 +1,35 @@
+/**
+ * Committed, typed, non-secret app config. Imported by both Next and Convex.
+ * Env vars hold ONLY keys and secrets; everything else lives here.
+ * Production values: edit this file (or add a production block later).
+ */
+export const appConfig = {
+  clerk: {
+    signInUrl: "/sign-in",
+    signUpUrl: "/sign-up",
+    // TODO(user): replace with your Clerk instance's Frontend API URL (Clerk dashboard ->
+    // API keys / the 'convex' JWT template issuer). Auth will not work until you edit this.
+    jwtIssuerDomain: "https://YOUR-INSTANCE.clerk.accounts.dev",
+    applicationID: "convex",
+  },
+  convex: {
+    url: "http://127.0.0.1:3210",
+    siteUrl: "http://127.0.0.1:3211",
+  },
+  n8n: {
+    webhookUrl: "http://localhost:5678/webhook/lendloop-requests",
+    baseUrl: "http://localhost:5678",
+  },
+  webhook: {
+    signatureToleranceSeconds: 300,
+    outboxMaxAttempts: 5,
+    backoffBaseSeconds: 30,
+    deliveryTimeoutSeconds: 10,
+  },
+  reminders: {
+    time: "09:00",
+    timezone: "UTC",
+  },
+} as const;
+
+export type AppConfig = typeof appConfig;

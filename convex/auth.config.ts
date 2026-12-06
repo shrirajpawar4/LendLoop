@@ -1,8 +1,10 @@
+import { appConfig } from "../config/app.config";
+
 const authConfig = {
   providers: [
     {
-      domain: process.env.CLERK_JWT_ISSUER_DOMAIN,
-      applicationID: "convex",
+      domain: appConfig.clerk.jwtIssuerDomain,
+      applicationID: appConfig.clerk.applicationID,
     },
   ],
 };
