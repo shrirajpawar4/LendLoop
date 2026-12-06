@@ -1,0 +1,645 @@
+{
+  "id": "lendloopRequests",
+  "name": "LendLoop - Request notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-requests",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6f1c2a3e-5b7d-4e89-9a10-1b2c3d4e5f60"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifies HMAC over the EXACT raw body, then timestamp, then payload shape.\nconst crypto = require('crypto');\nconst TOLERANCE_SECONDS = 300;\nconst TYPES = ['request.created', 'request.approved', 'request.declined'];\nconst fail = (status, error) => [{ json: { ok: false, status, resp: { error } } }];\nconst item = $input.first();\nconst h = item.json.headers || {};\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) return fail(500, 'server_misconfigured');\nlet raw = '';\ntry { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) { raw = ''; }\nconst ts = h['x-lendloop-timestamp'];\nconst sigHeader = h['x-lendloop-signature'];\nif (typeof ts !== 'string' || !/^\\d{1,12}$/.test(ts)) return fail(401, 'invalid_signature');\nif (typeof sigHeader !== 'string' || !/^sha256=[0-9a-f]{64}$/.test(sigHeader)) return fail(401, 'invalid_signature');\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\nconst a = Buffer.from(sigHeader), b = Buffer.from(expected);\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return fail(401, 'invalid_signature');\nif (Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) > TOLERANCE_SECONDS) return fail(401, 'stale_timestamp');\nlet p;\ntry { p = JSON.parse(raw); } catch (e) { return fail(400, 'invalid_json'); }\nconst isStr = (x, max) => typeof x === 'string' && x.length > 0 && x.length <= max;\nconst isDate = (x) => typeof x === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(x);\nconst valid = p && typeof p === 'object'\n  && isStr(p.eventId, 100) && TYPES.includes(p.type)\n  && p.recipient && isStr(p.recipient.email, 320) && /^[^@\\s]+@[^@\\s]+$/.test(p.recipient.email) && isStr(p.recipient.name, 200)\n  && p.tool && isStr(p.tool.name, 200)\n  && p.request && isStr(p.request.id, 100) && isDate(p.request.startDate) && isDate(p.request.endDate);\nif (!valid) return fail(400, 'invalid_payload');\nreturn [{ json: { ok: true, status: 200, payload: p } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Verify Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.ok }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.resp) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Respond Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_API_SECRET;\nif (!secret) throw new Error('N8N_API_SECRET is not set in the n8n environment');\nconst payload = { eventId: $('Verify Request').first().json.payload.eventId };\nconst body = JSON.stringify(payload);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\nreturn [{ json: { body, timestamp, signature, ctx: {} } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Sign Claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/automation/events/claim",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Claim Event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.claimed }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.reason }}",
+              "value2": "in_progress"
+            }
+          ]
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "In progress?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ duplicate: false, inProgress: true }) }}",
+        "options": {
+          "responseCode": 409,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Respond In Progress",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1540,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ duplicate: true }) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Respond Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"claim_failed\" }) }}",
+        "options": {
+          "responseCode": 502,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Respond Claim Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Surfaces the failure to the error workflow (tagged with the event id) after the 502 response.\nconst id = $('Verify Request').first().json.payload.eventId;\nconst msg = ($('Claim Event').first().json.error || {}).message || 'unknown error';\nthrow new Error('Claim request to Convex failed (eventId=' + id + '): ' + msg);"
+      },
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Fail Claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Subject and body per event type. recipient is already the right party (lender for created, borrower otherwise).\nconst p = $('Verify Request').first().json.payload;\nconst clean = (s) => String(s).replace(/[\\r\\n]+/g, ' ').trim();\nconst name = clean(p.recipient.name), tool = clean(p.tool.name);\nconst dates = p.request.startDate + ' to ' + p.request.endDate;\nlet subject, text;\nif (p.type === 'request.created') {\n  subject = 'New borrow request for ' + tool;\n  text = 'Hi ' + name + ',\\n\\nSomeone has asked to borrow your \"' + tool + '\" from ' + dates + '.\\nOpen LendLoop > Incoming requests to approve or decline.\\n\\n- LendLoop';\n} else if (p.type === 'request.approved') {\n  subject = 'Your request for ' + tool + ' was approved';\n  text = 'Hi ' + name + ',\\n\\nGood news: your request to borrow \"' + tool + '\" from ' + dates + ' was approved.\\nPlease arrange pickup with the lender.\\n\\n- LendLoop';\n} else {\n  subject = 'Your request for ' + tool + ' was declined';\n  text = 'Hi ' + name + ',\\n\\nUnfortunately your request to borrow \"' + tool + '\" from ' + dates + ' was declined.\\nYou can browse other tools on LendLoop.\\n\\n- LendLoop';\n}\nreturn [{ json: { to: p.recipient.email, subject, text } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "LendLoop <noreply@lendloop.local>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "name": "LendLoop Mailpit SMTP"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_API_SECRET;\nif (!secret) throw new Error('N8N_API_SECRET is not set in the n8n environment');\nconst payload = { eventId: $('Verify Request').first().json.payload.eventId, status: 'sent' };\nconst body = JSON.stringify(payload);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\nreturn [{ json: { body, timestamp, signature, ctx: {} } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Sign Result Sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/automation/events/result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Result Sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2200,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_API_SECRET;\nif (!secret) throw new Error('N8N_API_SECRET is not set in the n8n environment');\nconst e = $input.first().json.error;\nconst err = (typeof e === 'string' ? e : (e && e.message)) || 'email send failed';\nconst payload = { eventId: $('Verify Request').first().json.payload.eventId, status: 'failed', error: String(err).slice(0, 500) };\nconst body = JSON.stringify(payload);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\nreturn [{ json: { body, timestamp, signature, ctx: {} } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "Sign Result Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/automation/events/result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "Result Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        140
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"email_failed\" }) }}",
+        "options": {
+          "responseCode": 502,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "Respond Email Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2200,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Request": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Sign Claim",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Claim": {
+      "main": [
+        [
+          {
+            "node": "Claim Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Event": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Claim Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Claim Failed": {
+      "main": [
+        [
+          {
+            "node": "Fail Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "In progress?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "In progress?": {
+      "main": [
+        [
+          {
+            "node": "Respond In Progress",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Sign Result Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sign Result Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Result Sent": {
+      "main": [
+        [
+          {
+            "node": "Result Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result Sent": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Result Failed": {
+      "main": [
+        [
+          {
+            "node": "Result Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result Failed": {
+      "main": [
+        [
+          {
+            "node": "Respond Email Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "lendloopErrorHdl"
+  },
+  "active": false
+}

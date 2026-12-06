@@ -19,6 +19,8 @@ export const appConfig = {
   n8n: {
     webhookUrl: "http://localhost:5678/webhook/lendloop-requests",
     baseUrl: "http://localhost:5678",
+    // Mailpit (local SMTP sink started by docker-compose); used by scripts/smoke-n8n.ts and docs.
+    mailpitUrl: "http://localhost:8025",
   },
   webhook: {
     signatureToleranceSeconds: 300,

@@ -1,0 +1,120 @@
+{
+  "id": "lendloopErrorHdl",
+  "name": "LendLoop - Error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000035",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json;\nconst ex = e.execution || {};\nconst wf = e.workflow || {};\nconst message = String((ex.error && ex.error.message) || 'Unknown error');\nconst m = message.match(/eventId=([A-Za-z0-9_-]{1,100})/);\nconst failure = {\n  executionId: String(ex.id || ('unknown-' + Date.now())),\n  workflowName: String(wf.name || 'unknown'),\n  failedAt: new Date().toISOString(),\n  errorSummary: message.length > 500 ? message.slice(0, 497) + '...' : message,\n};\nif (ex.retryOf) failure.retryOf = String(ex.retryOf);\nif (ex.lastNodeExecuted) failure.lastNodeExecuted = String(ex.lastNodeExecuted);\nif (m) failure.eventId = m[1];\nreturn [{ json: { failure } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000036",
+      "name": "Extract Failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_API_SECRET;\nif (!secret) throw new Error('N8N_API_SECRET is not set in the n8n environment');\nconst payload = $json.failure;\nconst body = JSON.stringify(payload);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex');\nreturn [{ json: { body, timestamp, signature, ctx: {} } }];"
+      },
+      "id": "00000000-0000-4000-8000-000000000037",
+      "name": "Sign Failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/automation/failures",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000038",
+      "name": "Report Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Failure": {
+      "main": [
+        [
+          {
+            "node": "Sign Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Failure": {
+      "main": [
+        [
+          {
+            "node": "Report Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "active": false
+}

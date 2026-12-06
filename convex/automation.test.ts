@@ -135,6 +135,8 @@ describe("deliver", () => {
   });
 
   it("non-2xx: attempts++ with exponential backoff, back to pending", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T12:00:00.000Z"));
     const { t } = await setup();
     const eventId = await insertEvent(t);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 500 })));
@@ -294,6 +296,10 @@ describe("HTTP endpoints", () => {
   ] as const;
 
   it("unsigned, bad-signature, wrong-secret, stale and future requests are 401 with no writes", async () => {
+    // Pin the clock: with a real clock, a second boundary between `now` and the handler makes the
+    // "+301s future" timestamp only 300s off (inside tolerance) and the request passes.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T12:00:00.000Z"));
     const { t } = await setup();
     const eventId = await insertEvent(t);
     const now = Math.floor(Date.now() / 1000);
