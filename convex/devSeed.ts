@@ -46,6 +46,25 @@ const SEED_PEOPLE: Array<{ name: string; slug: string }> = [
   { name: "Marcus Bell", slug: "marcus.bell" },
 ];
 
+/** Demo tool name -> file in scripts/demo-photos (credits in scripts/demo-photos/CREDITS.md). */
+const DEMO_PHOTO_SLUGS: Record<string, string> = {
+  "DeWalt 20V Cordless Drill": "dewalt-drill",
+  "Bosch Circular Saw 7-1/4\"": "circular-saw",
+  "Makita Random Orbital Sander": "orbital-sander",
+  "Ryobi Cordless Leaf Blower": "leaf-blower",
+  "Fiskars Telescoping Pole Pruner": "pole-pruner",
+  "Greenworks Electric Lawn Mower": "lawn-mower",
+  "KitchenAid Stand Mixer": "stand-mixer",
+  "Instant Pot Duo 6 Quart": "instant-pot",
+  "Cuisinart Food Processor": "food-processor",
+  "REI 4-Person Camping Tent": "camping-tent",
+  "Coleman Two-Burner Camp Stove": "camp-stove",
+  "MSR Backpacking Water Filter": "water-filter",
+  "NOCO Portable Jump Starter": "jump-starter",
+  "Torque Wrench 1/2\" Drive": "torque-wrench",
+  "Hydraulic Floor Jack 3 Ton": "floor-jack",
+};
+
 /** Prefix on every seeded users.clerkId; purge deletes only users with this prefix. */
 const SEED_PREFIX = "seed_";
 const SMOKE_EVENT_PREFIX = "smoke-unknown-";
@@ -210,6 +229,48 @@ export const seedDemo = internalMutation({
       message: "Need it for a weekend project, happy to pick up and drop off.", createdAt: now - 3600000,
     });
     return { skipped: false as const, neighbours: neighbours.length, tools: toolIds.length, loans: loans.length, pendingRequests: 1 };
+  },
+});
+
+/**
+ * Demo tools (owned by `seed_demo_*` users) that still lack a photo, with the photo file slug.
+ * Used by scripts/seed-demo-photos.ts. Never returns tools of real users.
+ */
+export const demoPhotoTargets = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const prefix = `${SEED_PREFIX}demo_`;
+    const users = await ctx.db.query("users").withIndex("by_clerkId", (q) => q.gte("clerkId", prefix).lt("clerkId", `${prefix}\uffff`)).collect();
+    const out: Array<{ toolId: string; slug: string }> = [];
+    for (const u of users) {
+      const tools = await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", u._id)).collect();
+      for (const t of tools) {
+        const slug = DEMO_PHOTO_SLUGS[t.name];
+        if (slug && !t.photoId) out.push({ toolId: t._id as string, slug });
+      }
+    }
+    return out;
+  },
+});
+
+export const demoPhotoUploadUrl = internalMutation({
+  args: {},
+  handler: async (ctx) => await ctx.storage.generateUploadUrl(),
+});
+
+/** Attaches an uploaded file to a demo tool if it has no photo yet; otherwise deletes the upload (idempotent). */
+export const attachDemoPhoto = internalMutation({
+  args: { toolId: v.string(), storageId: v.id("_storage") },
+  handler: async (ctx, { toolId, storageId }) => {
+    const id = ctx.db.normalizeId("tools", toolId);
+    const tool = id ? await ctx.db.get(id) : null;
+    const owner = tool ? await ctx.db.get(tool.ownerId) : null;
+    if (!tool || !owner || !owner.clerkId.startsWith(`${SEED_PREFIX}demo_`) || tool.photoId) {
+      await ctx.storage.delete(storageId);
+      return { attached: false };
+    }
+    await ctx.db.patch(tool._id, { photoId: storageId });
+    return { attached: true };
   },
 });
 

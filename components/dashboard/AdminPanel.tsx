@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ListSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { formatDate, formatRange } from "@/lib/dates";
 import { CATEGORY_LABELS } from "@/lib/labels";
+import { activityLabel } from "@/lib/activity";
 import { useAction } from "@/lib/useAction";
 
 const TABS = [
@@ -229,11 +230,11 @@ function AutomationEventRow({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <p className="flex items-center gap-2 font-semibold">
-            {e.type}
+            {activityLabel(e.type, "sent").replace(/ delivered$/, "")}
             <Badge tone={e.status === "failed" ? "danger" : "warn"}>{e.status}</Badge>
           </p>
           <p className="text-sm text-muted">
-            {e.subject.type} {e.subject.id} - {e.attempts} attempt{e.attempts === 1 ? "" : "s"} -{" "}
+            {e.attempts} attempt{e.attempts === 1 ? "" : "s"} -{" "}
             {new Date(e.createdAt).toLocaleString()}
           </p>
           {e.lastError && <p className="text-sm text-danger-ink">{e.lastError}</p>}

@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { formatDate, formatRange } from "@/lib/dates";
 import { useAction } from "@/lib/useAction";
+import { NotificationNote } from "./NotificationNote";
 
 type Incoming = FunctionReturnType<typeof api.requests.listIncoming>[number];
 
@@ -36,6 +37,7 @@ function PendingRow({ r, onDecline }: { r: Incoming; onDecline: () => void }) {
         <span className="text-muted"> (return by {formatDate(r.endDate)})</span>
       </p>
       {r.message && <p className="text-sm text-muted">&ldquo;{r.message}&rdquo;</p>}
+      <NotificationNote status={r.notification} />
       <InlineError message={error} />
       <div className="flex gap-2">
         <Button size="sm" loading={busy} onClick={() => void run(() => approve({ requestId: r._id }))}>

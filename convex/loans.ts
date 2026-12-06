@@ -3,6 +3,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireLoanParticipant, requireUser } from "./lib/auth";
+import { notificationStatus } from "./lib/activity";
 import { appError } from "./lib/errors";
 import { requireLoanLender } from "./lib/permissions";
 import { loanDisplayState, todayUtc } from "./lib/validation";
@@ -32,8 +33,51 @@ export async function loanView(ctx: QueryCtx, loan: Doc<"loans">, today: string)
 export const get = query({
   args: { loanId: v.id("loans") },
   handler: async (ctx, { loanId }) => {
+    const { user, loan } = await requireLoanParticipant(ctx, loanId);
+    return {
+      ...(await loanView(ctx, loan, todayUtc())),
+      // UI hints only; markReturned enforces the same rule server-side.
+      viewerIsLender: loan.lenderId === user._id || user.role === "admin",
+      viewerIsBorrower: loan.borrowerId === user._id,
+    };
+  },
+});
+
+const MAX_ACTIVITY = 20;
+
+/**
+ * Recent automation activity for a loan: notification events for its request plus reminder logs.
+ * Minimal fields only (no payloads, no emails). Participants and admins only.
+ */
+export const activity = query({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
     const { loan } = await requireLoanParticipant(ctx, loanId);
-    return await loanView(ctx, loan, todayUtc());
+    const [events, logs] = await Promise.all([
+      ctx.db
+        .query("automationEvents")
+        .withIndex("by_subject", (q) => q.eq("subjectType", "request").eq("subjectId", loan.requestId as string))
+        .take(MAX_ACTIVITY),
+      ctx.db.query("reminderLogs").withIndex("by_loan", (q) => q.eq("loanId", loan._id)).take(MAX_ACTIVITY),
+    ]);
+    const items = [
+      ...events.map((e) => ({
+        kind: e.type,
+        status: notificationStatus(e),
+        at: e.notifiedAt ?? e.deliveredAt ?? e.createdAt,
+        attempts: e.attempts as number | null,
+      })),
+      ...logs.map((l) => ({
+        kind: "reminder.overdue" as const,
+        status: (l.status === "sent" ? "sent" : l.status === "failed" ? "failed" : "sending") as
+          | "sent"
+          | "sending"
+          | "failed",
+        at: l.sentAt ?? l.claimedAt,
+        attempts: null as number | null,
+      })),
+    ];
+    return items.sort((a, b) => b.at - a.at).slice(0, MAX_ACTIVITY);
   },
 });
 

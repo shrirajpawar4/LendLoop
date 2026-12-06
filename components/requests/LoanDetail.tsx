@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useQuery } from "convex/react";
+import { useState } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { StatusPill, TrustedBadge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ActivityPanel } from "./ActivityPanel";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 
@@ -22,6 +26,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function LoanDetail() {
   const { id } = useParams<{ id: string }>();
   const loan = useQuery(api.loans.get, { loanId: id as Id<"loans"> });
+  const markReturned = useMutation(api.loans.markReturned);
+  const [confirming, setConfirming] = useState(false);
 
   if (loan === undefined) return <Skeleton className="h-72 max-w-xl" />;
 
@@ -54,6 +60,20 @@ export function LoanDetail() {
           {loan.returnedAt !== undefined && <Row label="Returned on">{formatTimestamp(loan.returnedAt)}</Row>}
         </dl>
       </Card>
+      {loan.status === "active" && loan.viewerIsLender && (
+        <div className="mt-4">
+          <Button onClick={() => setConfirming(true)}>Mark returned</Button>
+        </div>
+      )}
+      <ActivityPanel loanId={loan._id} />
+      <ConfirmDialog
+        open={confirming}
+        title="Mark as returned?"
+        description={`Confirm you have ${loan.toolName} back in hand from ${loan.borrower.name}. This can't be undone.`}
+        confirmLabel="Mark returned"
+        onConfirm={() => markReturned({ loanId: loan._id })}
+        onClose={() => setConfirming(false)}
+      />
     </div>
   );
 }

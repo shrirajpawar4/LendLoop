@@ -137,4 +137,4 @@ Replaying events that failed while n8n was down (CLI equivalent of the admin Rep
 
 ## Demo data
 
-`pnpm seed:demo` creates a believable neighbourhood (6 neighbours, 15 tools across all categories, 3 Trusted Lenders, 2 upcoming loans, 1 in progress, 1 overdue, 1 pending request); it skips if already present. `pnpm seed:clean` deletes every seeded row (users with clerkId prefix `seed_`, `@example.test` emails, plus dependents). Real users are never touched. Dry run: `CONVEX_AGENT_MODE=anonymous npx convex run devSeed:purgeSeedData '{"dryRun":true}'`.
+`pnpm seed:demo` creates a believable neighbourhood (6 neighbours, 15 tools across all categories, 3 Trusted Lenders, 2 upcoming loans, 1 in progress, 1 overdue, 1 pending request); it skips if already present, and attaches one freely licensed photo per tool from `scripts/demo-photos/` (credits in `CREDITS.md`). `pnpm seed:clean` deletes every seeded row (users with clerkId prefix `seed_`, `@example.test` emails, plus dependents). Real users are never touched. Dry run: `CONVEX_AGENT_MODE=anonymous npx convex run devSeed:purgeSeedData '{"dryRun":true}'`.

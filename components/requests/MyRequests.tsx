@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { formatDate, formatRange } from "@/lib/dates";
+import { NotificationNote } from "./NotificationNote";
 
 export function MyRequests() {
   const requests = useQuery(api.requests.listMine);
@@ -69,6 +70,7 @@ export function MyRequests() {
                     <span className="text-muted"> (return by {formatDate(r.endDate)})</span>
                   </p>
                   {r.message && <p className="text-sm text-muted">&ldquo;{r.message}&rdquo;</p>}
+                  <NotificationNote status={r.notification} />
                   {(r.status === "pending" || r.loanId) && (
                     <div className="flex gap-2">
                       {r.status === "pending" && (

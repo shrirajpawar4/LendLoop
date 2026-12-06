@@ -1,5 +1,8 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+import { latestNotificationStatus } from "./lib/activity";
 import { requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
 import { enqueueEvent } from "./lib/outbox";
@@ -127,6 +130,15 @@ export const decline = mutation({
   },
 });
 
+/** Latest notification status for a request (null when no event exists). Status only, no payload. */
+async function notificationFor(ctx: QueryCtx, request: Doc<"requests">) {
+  const events = await ctx.db
+    .query("automationEvents")
+    .withIndex("by_subject", (q) => q.eq("subjectType", "request").eq("subjectId", request._id as string))
+    .take(10);
+  return latestNotificationStatus(events);
+}
+
 /** Requests I made. Tolerates deleted tools. Lender shown by name only. */
 export const listMine = query({
   args: {},
@@ -159,6 +171,7 @@ export const listMine = query({
           createdAt: r.createdAt,
           decidedAt: r.decidedAt,
           loanId: loan?._id ?? null,
+          notification: await notificationFor(ctx, r),
         };
       }),
     );
@@ -189,6 +202,7 @@ export const listIncoming = query({
           status: r.status,
           message: r.message,
           createdAt: r.createdAt,
+          notification: await notificationFor(ctx, r),
         };
       }),
     );
