@@ -6,6 +6,7 @@ import { requireLoanParticipant, requireUser } from "./lib/auth";
 import { notificationStatus } from "./lib/activity";
 import { appError } from "./lib/errors";
 import { partyView } from "./lib/parties";
+import { photoUrlFor } from "./lib/toolOps";
 import { requireLoanLender } from "./lib/permissions";
 import { loanDisplayState, todayUtc } from "./lib/validation";
 
@@ -20,6 +21,8 @@ export async function loanView(ctx: QueryCtx, loan: Doc<"loans">, today: string,
     toolId: loan.toolId,
     toolName: tool?.name ?? "Deleted tool",
     toolDeleted: tool === null,
+    toolPhotoUrl: tool ? await photoUrlFor(ctx, tool) : null,
+    toolCategory: tool?.category ?? null,
     borrower: partyView(borrower, viewerId),
     lender: partyView(lender, viewerId),
     startDate: loan.startDate,
@@ -35,8 +38,11 @@ export const get = query({
   args: { loanId: v.id("loans") },
   handler: async (ctx, { loanId }) => {
     const { user, loan } = await requireLoanParticipant(ctx, loanId);
+    const request = await ctx.db.get(loan.requestId);
     return {
       ...(await loanView(ctx, loan, todayUtc(), user._id)),
+      // When the borrower asked (for the timeline); approval time is the loan's createdAt.
+      requestedAt: request?.createdAt ?? null,
       // UI hints only; markReturned enforces the same rule server-side.
       viewerIsLender: loan.lenderId === user._id || user.role === "admin",
       viewerIsBorrower: loan.borrowerId === user._id,

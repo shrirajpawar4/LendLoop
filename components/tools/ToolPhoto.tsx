@@ -8,21 +8,27 @@ export function ToolPhoto({
   name,
   category,
   className = "",
+  ratio = "aspect-[4/3]",
+  eager = false,
 }: {
   photoUrl: string | null | undefined;
   name: string;
   category: Category;
   className?: string;
+  /** Tailwind aspect class. */
+  ratio?: string;
+  /** Above-the-fold image: load immediately. */
+  eager?: boolean;
 }) {
   // The wrapper owns the aspect ratio and width (a plain div, so it fills its container, or stretches in a flex
   // column even with negative margins). The image fills the wrapper, so no strip can show on any side.
-  const box = `aspect-[4/3] overflow-hidden ${className}`;
+  const box = `${ratio} overflow-hidden ${className}`;
   if (photoUrl) {
     return (
       // bg-line is the placeholder colour while the image loads.
       <div className={`${box} bg-line`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Convex storage URL; unoptimized by design */}
-        <img src={photoUrl} alt={name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        <img src={photoUrl} alt={name} loading={eager ? "eager" : "lazy"} decoding="async" className="h-full w-full object-cover" />
       </div>
     );
   }

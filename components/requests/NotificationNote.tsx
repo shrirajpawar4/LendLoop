@@ -4,5 +4,5 @@ import { notificationText, type ActivityStatus } from "@/lib/activity";
 export function NotificationNote({ status }: { status: ActivityStatus | null }) {
   if (!status) return null;
   const tone = status === "failed" ? "text-danger-ink" : "text-muted";
-  return <p className={`text-xs ${tone}`}>{notificationText(status)}</p>;
+  return <p className={`text-[0.8125rem] ${tone}`}>{notificationText(status)}</p>;
 }

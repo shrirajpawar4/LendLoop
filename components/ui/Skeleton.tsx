@@ -7,11 +7,19 @@ export function Skeleton({ className = "" }: { className?: string }) {
   );
 }
 
-export function ListSkeleton({ rows = 3 }: { rows?: number }) {
+/** Row-shaped skeleton (thumbnail + lines), matching the list pages. */
+export function ListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div role="status" aria-label="Loading" className="space-y-3">
+    <div role="status" aria-label="Loading" className="grid gap-3 lg:grid-cols-2">
       {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-24 w-full" />
+        <div key={i} aria-hidden="true" className="flex gap-4 rounded-lg border border-line bg-panel p-3 shadow-xs sm:p-4">
+          <Skeleton className="h-16 w-16 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]" />
+          <div className="flex-1 space-y-2.5 py-1">
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="h-3.5 w-2/5" />
+            <Skeleton className="h-6 w-28 rounded-full" />
+          </div>
+        </div>
       ))}
     </div>
   );

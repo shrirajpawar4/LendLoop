@@ -8,7 +8,7 @@ import { appError } from "./lib/errors";
 import { enqueueEvent } from "./lib/outbox";
 import { partyView } from "./lib/parties";
 import { requireRequestBorrower, requireRequestLender } from "./lib/permissions";
-import { activeLoansForTool } from "./lib/toolOps";
+import { activeLoansForTool, photoUrlFor } from "./lib/toolOps";
 import {
   rangesOverlap,
   todayUtc,
@@ -164,6 +164,8 @@ export const listMine = query({
           toolId: r.toolId,
           toolName: tool?.name ?? "Deleted tool",
           toolDeleted: tool === null,
+          toolPhotoUrl: tool ? await photoUrlFor(ctx, tool) : null,
+          toolCategory: tool?.category ?? null,
           lender: partyView(lender, user._id),
           startDate: r.startDate,
           endDate: r.endDate,
@@ -197,6 +199,8 @@ export const listIncoming = query({
           _id: r._id,
           toolId: r.toolId,
           toolName: tool?.name ?? "Deleted tool",
+          toolPhotoUrl: tool ? await photoUrlFor(ctx, tool) : null,
+          toolCategory: tool?.category ?? null,
           borrower: partyView(borrower, user._id),
           startDate: r.startDate,
           endDate: r.endDate,

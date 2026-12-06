@@ -17,7 +17,7 @@ type Seeded = { name: string; category: Category; condition: Condition; descript
 /** Believable tools (matching category, condition, one-line description). No tags in visible text. */
 const SEED_TOOLS: Seeded[] = [
   { name: "Black+Decker Cordless Drill", category: "power_tools", condition: "good", description: "Drill/driver with two batteries, charger and a basic bit set." },
-  { name: "Bosch Circular Saw 7-1/4\"", category: "power_tools", condition: "like_new", description: "Corded saw with a fresh carbide blade and a rip guide." },
+  { name: "DeWalt Circular Saw 7-1/4\"", category: "power_tools", condition: "like_new", description: "Corded saw with a fresh carbide blade and a rip guide." },
   { name: "Makita Random Orbital Sander", category: "power_tools", condition: "good", description: "5-inch sander with dust bag and a few sanding discs." },
   { name: "Ryobi Cordless Leaf Blower", category: "garden", condition: "good", description: "Battery blower, good for patios and gutters. Battery included." },
   { name: "Fiskars Telescoping Pole Pruner", category: "garden", condition: "like_new", description: "Reaches branches up to 12 feet without a ladder." },
@@ -50,7 +50,7 @@ const SEED_PEOPLE: Array<{ name: string; slug: string }> = [
 /** Demo tool name -> file in scripts/demo-photos (credits in scripts/demo-photos/CREDITS.md). */
 const DEMO_PHOTO_SLUGS: Record<string, string> = {
   "Black+Decker Cordless Drill": "dewalt-drill",
-  "Bosch Circular Saw 7-1/4\"": "circular-saw",
+  "DeWalt Circular Saw 7-1/4\"": "circular-saw",
   "Makita Random Orbital Sander": "orbital-sander",
   "Ryobi Cordless Leaf Blower": "leaf-blower",
   "Fiskars Telescoping Pole Pruner": "pole-pruner",
@@ -355,7 +355,7 @@ export const seedTestUserActivity = internalMutation({
     const allTools = await ctx.db.query("tools").collect();
     const demoTools = allTools.filter((t) => neighbours.some((n) => n._id === t.ownerId));
     const byName = (n: string) => demoTools.find((t) => t.name === n)!;
-    const borrowed = byName("Bosch Circular Saw 7-1/4\"");
+    const borrowed = byName("DeWalt Circular Saw 7-1/4\"");
     const wanted = byName("Makita Random Orbital Sander");
 
     // 1. I borrow a demo tool (active loan, in progress).
@@ -418,6 +418,69 @@ export const removeDuplicateTools = internalMutation({
         await deleteToolCascade(ctx, t);
         removed.push(t.name);
       }
+    }
+    return { removed };
+  },
+});
+
+/**
+ * DEV ONLY, INTERNAL. Removes the photo from a tool (by owner email + exact name), deleting the stored file.
+ * Used to fix a demo tool whose photo does not match its name. Returns the count.
+ */
+export const removeToolPhoto = internalMutation({
+  args: { email: v.string(), name: v.string() },
+  handler: async (ctx, { email, name }) => {
+    const owner = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).first();
+    if (!owner) throw new Error(`No user with email ${email}`);
+    const mine = await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", owner._id)).collect();
+    let removed = 0;
+    for (const t of mine) {
+      if (t.name !== name || !t.photoId) continue;
+      await ctx.storage.delete(t.photoId);
+      await ctx.db.patch(t._id, { photoId: undefined, updatedAt: Date.now() });
+      removed++;
+    }
+    return { removed };
+  },
+});
+
+/**
+ * DEV ONLY, INTERNAL. Inserts an approved request + active loan for a demo tool by a demo neighbour, to
+ * reproduce a "someone booked it while you were choosing" CONFLICT (screenshots). Undo with `removeBooking`.
+ */
+export const bookRange = internalMutation({
+  args: { toolName: v.string(), startDate: v.string(), endDate: v.string() },
+  handler: async (ctx, { toolName, startDate, endDate }) => {
+    const tool = (await ctx.db.query("tools").collect()).find((t) => t.name === toolName);
+    if (!tool) throw new Error(`No tool named ${toolName}`);
+    const demoPrefix = `${SEED_PREFIX}demo_`;
+    const neighbours = await ctx.db.query("users").withIndex("by_clerkId", (q) => q.gte("clerkId", demoPrefix).lt("clerkId", `${demoPrefix}￿`)).collect();
+    const borrower = neighbours.find((n) => n._id !== tool.ownerId);
+    if (!borrower) throw new Error("Run seedDemo first");
+    const now = Date.now();
+    const requestId = await ctx.db.insert("requests", {
+      toolId: tool._id, borrowerId: borrower._id, lenderId: tool.ownerId, startDate, endDate, status: "approved", createdAt: now, decidedAt: now,
+    });
+    await ctx.db.insert("loans", {
+      requestId, toolId: tool._id, borrowerId: borrower._id, lenderId: tool.ownerId, startDate, endDate, status: "active", createdAt: now,
+    });
+    return { ok: true };
+  },
+});
+
+/** DEV ONLY, INTERNAL. Deletes the loan + request that `bookRange` created for exactly this tool and range. */
+export const removeBooking = internalMutation({
+  args: { toolName: v.string(), startDate: v.string(), endDate: v.string() },
+  handler: async (ctx, { toolName, startDate, endDate }) => {
+    const tool = (await ctx.db.query("tools").collect()).find((t) => t.name === toolName);
+    if (!tool) throw new Error(`No tool named ${toolName}`);
+    const loans = await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", tool._id)).collect();
+    let removed = 0;
+    for (const l of loans) {
+      if (l.startDate !== startDate || l.endDate !== endDate) continue;
+      await ctx.db.delete(l._id);
+      await ctx.db.delete(l.requestId);
+      removed++;
     }
     return { removed };
   },

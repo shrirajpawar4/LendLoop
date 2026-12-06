@@ -16,14 +16,34 @@ type Props = {
 
 /**
  * Compact catalogue card. Fixed structure so cards in a row match: 4:3 image, two-line name, one meta
- * line, and a fixed-height footer (availability + owner).
+ * line, and a footer with availability and the owner on separate lines.
  */
-export function ToolCard({ id, name, category, available, photoUrl, condition, owner, isMine }: Props) {
+export function ToolCard({ id, ...rest }: Props) {
   return (
     <Link
       href={`/tools/${id}`}
       className="group flex h-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xs transition-shadow hover:border-line-strong hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
+      <ToolCardBody {...rest} />
+    </Link>
+  );
+}
+
+/** Non-interactive card, used for the live preview in the listing form. */
+export function ToolCardPreview(props: Omit<Props, "id">) {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xs"
+    >
+      <ToolCardBody {...props} />
+    </div>
+  );
+}
+
+function ToolCardBody({ name, category, available, photoUrl, condition, owner, isMine }: Omit<Props, "id">) {
+  return (
+    <>
       <div className="relative">
         <ToolPhoto photoUrl={photoUrl} name={name} category={category} />
         {isMine && (
@@ -40,16 +60,17 @@ export function ToolCard({ id, name, category, available, photoUrl, condition, o
           {CATEGORY_LABELS[category]}
           {condition ? ` · ${CONDITION_LABELS[condition]}` : ""}
         </p>
-        <div className="mt-auto flex h-8 items-center justify-between gap-2 pt-2">
+        {/* Availability and owner each get their own line, so a name is never squeezed by the pill. */}
+        <div className="mt-auto space-y-1.5 pt-2">
           <AvailabilityBadge available={available} />
           {owner && !isMine && (
-            <span className="flex min-w-0 items-center gap-1 text-[0.8125rem] text-muted">
+            <p className="flex min-h-5 items-center gap-1 text-[0.8125rem] text-muted">
               <span className="truncate">{owner.isYou ? "You" : owner.name}</span>
               {owner.isTrustedLender && <TrustedBadge compact />}
-            </span>
+            </p>
           )}
         </div>
       </div>
-    </Link>
+    </>
   );
 }

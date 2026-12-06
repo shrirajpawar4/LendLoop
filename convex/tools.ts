@@ -14,6 +14,7 @@ import {
 import {
   categoryValidator,
   conditionValidator,
+  loanDisplayState,
   todayUtc,
   validateToolFields,
 } from "./lib/validation";
@@ -134,6 +135,49 @@ export const bookedRanges = query({
       .filter((l) => l.endDate > today)
       .map((l) => ({ startDate: l.startDate, endDate: l.endDate }))
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  },
+});
+
+/**
+ * Owner view of one tool: pending requests and active/upcoming loans. Tool owner or admin only.
+ * Minimal fields: borrower by name + trusted flag (never an email), dates, the request message and ids
+ * the UI links to.
+ */
+export const ownerActivity = query({
+  args: { toolId: v.id("tools") },
+  handler: async (ctx, { toolId }) => {
+    const { user } = await requireToolOwner(ctx, toolId, { allowAdmin: true });
+    const today = todayUtc();
+    const [pending, active] = await Promise.all([
+      ctx.db
+        .query("requests")
+        .withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", "pending"))
+        .collect(),
+      activeLoansForTool(ctx, toolId),
+    ]);
+    const pendingViews = await Promise.all(
+      pending
+        .sort((a, b) => a.startDate.localeCompare(b.startDate))
+        .map(async (r) => ({
+          _id: r._id,
+          borrower: partyView(await ctx.db.get(r.borrowerId), user._id),
+          startDate: r.startDate,
+          endDate: r.endDate,
+          message: r.message ?? null,
+        })),
+    );
+    const loanViews = await Promise.all(
+      active
+        .sort((a, b) => a.startDate.localeCompare(b.startDate))
+        .map(async (l) => ({
+          _id: l._id,
+          borrower: partyView(await ctx.db.get(l.borrowerId), user._id),
+          startDate: l.startDate,
+          endDate: l.endDate,
+          displayState: loanDisplayState(l, today),
+        })),
+    );
+    return { pending: pendingViews, loans: loanViews };
   },
 });
 

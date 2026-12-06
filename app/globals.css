@@ -124,3 +124,27 @@ dialog::backdrop {
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Dialogs: a short slide-up for sheets, plain fade otherwise. No motion for people who ask for less. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.dialog-surface[open] {
+    animation: dialog-in 160ms ease-out;
+  }
+  @media (max-width: 63.999rem) {
+    dialog.dialog-surface[open] {
+      animation: sheet-in 200ms ease-out;
+    }
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+}

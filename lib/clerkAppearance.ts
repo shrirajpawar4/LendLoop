@@ -22,7 +22,11 @@ export const clerkAppearance: Appearance = {
   },
   elements: {
     card: "shadow-md border border-line",
-    formButtonPrimary: "!bg-accent !bg-none hover:!bg-accent-hover !shadow-none normal-case text-base min-h-11",
+    // The page already has our own heading (AuthShell), so Clerk's duplicate title block is hidden.
+    header: "!hidden",
+    formButtonPrimary:
+      "!bg-accent !bg-none !shadow-none !border-0 !ring-0 !outline-offset-2 hover:!bg-accent-hover normal-case text-base min-h-11 " +
+      "before:!hidden after:!hidden",
     formFieldInput: "min-h-11 border-line-strong",
     socialButtonsBlockButton: "min-h-11 border-line-strong",
     footerActionLink: "text-accent-ink hover:text-accent",
