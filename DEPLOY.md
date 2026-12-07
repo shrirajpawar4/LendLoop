@@ -39,6 +39,8 @@ npx convex env set --prod N8N_API_SECRET "<secret 2>"
 
 Crons (`convex/crons.ts`: outbox retry every 5 min and maintenance) run automatically in production. The deployment picks its environment from its built-in `CONVEX_SITE_URL` (`https://...convex.site` means `production`), so delivery uses `environments.production.n8nWebhookUrl`; until you fill that in (step 3) events are marked `failed` with a clear message and can be replayed from Admin > Automation.
 
+Note: Railway's free plan forces Serverless (n8n sleeps when idle). Webhook deliveries rely on the outbox retries during the 2-3 min cold start, and a Convex cron (`wake n8n`, 08:50 UTC) pings n8n's `/healthz` so the 09:00 UTC reminder schedule still fires. Open the n8n URL before a demo to pre-warm it.
+
 ## 2. n8n on Railway
 
 Follow [n8n/railway.md](n8n/railway.md): root directory `/n8n`, Dockerfile deploy, volume at `/home/node/.n8n`, generate a domain (target port 5678), set the env table (use the same `N8N_WEBHOOK_SECRET` / `N8N_API_SECRET` as in Convex prod, `CONVEX_SITE_URL=https://<name>.convex.site`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=onboarding@resend.dev`, `EMAIL_REDIRECT_TO=<Resend owner email>`, `WEBHOOK_URL=https://<railway-domain>/`). Create the n8n owner account right away.

@@ -39,9 +39,17 @@ Verified against the Railway docs (docs.railway.com: Dockerfiles, Volumes, Domai
 | `N8N_DIAGNOSTICS_ENABLED` | `false` | no |
 | `N8N_VERSION_NOTIFICATIONS_ENABLED` | `false` | no |
 | `N8N_PERSONALIZATION_ENABLED` | `false` | no |
-| `RAILWAY_RUN_UID` | `0`, only if n8n logs permission errors writing `/home/node/.n8n` (the image runs as the non-root user `node`, and Railway volumes can be root-owned; Railway documents this variable for that case). `N8N_USER_FOLDER=/home/node` is already set in the image so root still uses the mounted path | no |
+| `RAILWAY_RUN_UID` | `0`, **required**. The image runs as the non-root user `node`, but Railway volumes are root-owned, so without it n8n fails with EACCES on `/home/node/.n8n/config`. `N8N_USER_FOLDER=/home/node` is already set in the image so root still uses the mounted path | no |
+
+The memory settings (`NODE_OPTIONS`, `N8N_RUNNERS_MAX_OLD_SPACE_SIZE`, `NODES_INCLUDE`, `N8N_DISABLED_MODULES`, `N8N_COMMUNITY_PACKAGES_ENABLED`) are baked into the image (`n8n/Dockerfile`); do not set them in Railway.
 
 `EMAIL_REDIRECT_TO`: while set, every email (both workflows, both providers) goes to that address, with subject `[demo -> original@recipient] ...` and a first line in the body naming the original recipient. Leave it empty or unset to send to the real recipients (needs a Resend-verified domain in `EMAIL_FROM`).
+
+## Memory on the free plan
+
+The free plan gives about 512 MB for the whole container, and stock n8n 3.4.4 OOMs there. The image therefore sets `NODE_OPTIONS=--max-old-space-size=300 --max-semi-space-size=4` (240 runs out of JS heap, 340 gets the container OOM-killed), `N8N_RUNNERS_MAX_OLD_SPACE_SIZE=64`, `N8N_COMMUNITY_PACKAGES_ENABLED=false`, `N8N_DISABLED_MODULES` (unused modules off) and `NODES_INCLUDE` (only the node types our workflows use). Tested with `docker run --memory=512m`: peak 487 MiB, webhook returns 401.
+
+**Adding a new node type to a workflow requires adding it to `NODES_INCLUDE` in `n8n/Dockerfile`**, otherwise n8n will not load it. `n8n/dockerfile.test.ts` fails CI if the list and `n8n/workflows/*.json` differ.
 
 ## Verify
 
@@ -54,3 +62,5 @@ Verified against the Railway docs (docs.railway.com: Dockerfiles, Volumes, Domai
 - Secrets are set only in the Railway Variables tab. The workflow JSON and the image contain none. Do not paste them into the repo.
 - The SMTP credential (`LendLoop Mailpit SMTP`) is imported but unused in `resend` mode.
 - Railway free/trial volumes are small (0.5 GB) and one volume per service; plenty for this workload.
+
+- Railway free plan forces Serverless: the container sleeps after ~10 min without outbound traffic, and an inbound request wakes it (cold start ~2-3 min). Webhook deliveries survive this via the outbox retries (30 s backoff base, 5 attempts). The n8n daily schedule cannot fire while asleep, so a Convex cron (`wake n8n`, 08:50 UTC, `appConfig.n8nWake`) GETs `/healthz` before the 09:00 UTC reminder run. Optionally open the n8n URL a few minutes before a demo to pre-warm it.

@@ -1,6 +1,9 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalAction, internalMutation } from "./_generated/server";
+import { appConfig } from "../config/app.config";
+import { getEnvironmentName } from "./lib/runtime";
+import { environmentConfig, isPlaceholder } from "../config/environment";
 import { FALLBACK_DISPLAY_NAME, looksLikeEmailLocalPart } from "./lib/validation";
 
 const ORPHAN_AGE_MS = 24 * 3600 * 1000;
@@ -55,5 +58,43 @@ export const backfillDisplayNames = internalMutation({
       if (!dryRun) await ctx.db.patch(u._id, { name: FALLBACK_DISPLAY_NAME });
     }
     return { dryRun: dryRun === true, total: users.length, patched, unchanged: users.length - patched };
+  },
+});
+
+/** Health URL used to wake n8n, or null when waking is pointless (disabled, local, or placeholder URL). */
+export function n8nWakeUrl(
+  envName: ReturnType<typeof getEnvironmentName>,
+  enabled: boolean = appConfig.n8nWake.enabled,
+): string | null {
+  if (!enabled || envName === "local") return null;
+  const base = environmentConfig(envName).n8nBaseUrl;
+  if (isPlaceholder(base)) return null;
+  return `${base.replace(/\/+$/, "")}/healthz`;
+}
+
+/**
+ * Daily, INTERNAL. Pings n8n's /healthz so the Railway Serverless container wakes up before the 09:00 UTC
+ * reminder schedule. A timeout or error is expected during cold start (the request itself wakes the
+ * container), so failures are only logged. No secrets, no DB writes.
+ */
+export const wakeN8n = internalAction({
+  args: {},
+  handler: async () => {
+    const url = n8nWakeUrl(getEnvironmentName());
+    if (!url) {
+      console.log("wakeN8n: skipped (disabled, local environment, or placeholder URL)");
+      return null;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), appConfig.n8nWake.timeoutSeconds * 1000);
+    try {
+      const res = await fetch(url, { method: "GET", signal: controller.signal });
+      console.log(`wakeN8n: GET ${url} -> ${res.status}`);
+    } catch (err) {
+      console.log(`wakeN8n: GET ${url} did not complete (expected during cold start): ${String(err)}`);
+    } finally {
+      clearTimeout(timer);
+    }
+    return null;
   },
 });

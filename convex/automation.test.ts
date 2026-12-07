@@ -108,18 +108,18 @@ afterEach(() => {
 });
 
 describe("deliver", () => {
-  it("uses the production webhook URL on a cloud deployment, and fails clearly while it is still a TODO(deploy) placeholder", async () => {
+  it("uses the production webhook URL on a cloud deployment", async () => {
     const { t } = await setup();
     vi.stubEnv("CONVEX_SITE_URL", "https://happy-animal-123.convex.site");
     const eventId = await insertEvent(t);
     const fetchMock = vi.fn(async () => new Response("ok", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     await t.action(internal.automation.deliver, { eventId });
-    // Placeholder in config -> no request, event failed with a clear error (replayable once config is filled).
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe(appConfig.environments.production.n8nWebhookUrl);
     const e = await t.run(async (ctx) => ctx.db.query("automationEvents").first());
-    expect(e?.status).toBe("failed");
-    expect(e?.lastError).toMatch(/not configured/);
+    expect(e?.status).toBe("delivered");
   });
 
   it("2xx marks delivered and sends correct headers + verifiable signature over the exact body", async () => {

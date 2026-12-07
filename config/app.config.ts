@@ -2,8 +2,8 @@
  * Committed, typed, non-secret app config. Imported by both Next and Convex.
  * Env vars hold ONLY keys and secrets; everything else lives here.
  * Environment-specific URLs live in `environments` (local | production). Which one applies is decided at
- * runtime by `selectEnvironment` (config/environment.ts). Production values marked TODO(deploy) must be
- * filled in after the deployments exist (see DEPLOY.md).
+ * runtime by `selectEnvironment` (config/environment.ts). Production values are the deployed Convex and
+ * Railway n8n URLs (see DEPLOY.md).
  */
 export const appConfig = {
   clerk: {
@@ -22,20 +22,23 @@ export const appConfig = {
       n8nBaseUrl: "http://localhost:5678",
     },
     production: {
-      // TODO(deploy): Convex production deployment URL (https://<name>.convex.cloud), from `npx convex deploy`
-      // output or the Convex dashboard. `convex deploy` also sets NEXT_PUBLIC_CONVEX_URL at build time.
-      convexUrl: "https://TODO-deploy-convex-prod.convex.cloud",
-      // TODO(deploy): Convex production HTTP actions URL (https://<name>.convex.site).
-      convexSiteUrl: "https://TODO-deploy-convex-prod.convex.site",
-      // TODO(deploy): n8n webhook on Railway: https://<railway-domain>/webhook/lendloop-requests
-      n8nWebhookUrl: "https://TODO-deploy-n8n.up.railway.app/webhook/lendloop-requests",
-      // TODO(deploy): n8n public base URL on Railway: https://<railway-domain>
-      n8nBaseUrl: "https://TODO-deploy-n8n.up.railway.app",
+      convexUrl: "https://sensible-firefly-604.convex.cloud",
+      convexSiteUrl: "https://sensible-firefly-604.convex.site",
+      n8nWebhookUrl: "https://lendloop-production-06622b5e.up.railway.app/webhook/lendloop-requests",
+      n8nBaseUrl: "https://lendloop-production-06622b5e.up.railway.app",
     },
   },
   n8n: {
     // Mailpit (local SMTP sink started by docker-compose); used by scripts/smoke-n8n.ts and docs.
     mailpitUrl: "http://localhost:8025",
+  },
+  // Railway free plan forces Serverless: n8n sleeps when idle, so its own scheduleTrigger never fires.
+  // A Convex cron GETs `<n8nBaseUrl>/healthz` shortly before the 09:00 UTC reminder run to wake it.
+  n8nWake: {
+    enabled: true,
+    hourUtc: 8,
+    minuteUtc: 50,
+    timeoutSeconds: 20,
   },
   webhook: {
     signatureToleranceSeconds: 300,
