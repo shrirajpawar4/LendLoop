@@ -6,6 +6,7 @@ import { EVENT_ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, sign, signatureHea
 import { getEnvironment } from "./lib/runtime";
 import { getOptionalSecret } from "./lib/secrets";
 import { isPlaceholder } from "../config/environment";
+import { isDemoSeedUser } from "./lib/seed";
 import { isOverdue, todayUtc } from "./lib/validation";
 
 const STUCK_DELIVERING_MS = 5 * 60 * 1000;
@@ -239,7 +240,7 @@ export const overdueLoans = internalQuery({
     for (const loan of loans) {
       const borrower = await ctx.db.get(loan.borrowerId);
       const tool = await ctx.db.get(loan.toolId);
-      if (!borrower) continue;
+      if (!borrower || isDemoSeedUser(borrower)) continue;
       out.push({
         loanId: loan._id as string,
         dueDate: loan.endDate,
@@ -258,6 +259,8 @@ export const claimReminder = internalMutation({
     const id = ctx.db.normalizeId("loans", loanId);
     const loan = id ? await ctx.db.get(id) : null;
     if (!loan) return { claimed: false as const, reason: "loan_not_found" };
+    const borrower = await ctx.db.get(loan.borrowerId);
+    if (borrower && isDemoSeedUser(borrower)) return { claimed: false as const, reason: "demo_recipient" };
     if (loan.status !== "active") return { claimed: false as const, reason: "loan_returned" };
     if (!isOverdue(loan, todayUtc())) return { claimed: false as const, reason: "not_overdue" };
     if (loan.endDate !== dueDate) return { claimed: false as const, reason: "due_date_mismatch" };

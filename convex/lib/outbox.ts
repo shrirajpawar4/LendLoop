@@ -1,6 +1,7 @@
 import type { MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
+import { isDemoSeedUser } from "./seed";
 
 export type OutboxEventType = "request.created" | "request.approved" | "request.declined";
 
@@ -17,6 +18,9 @@ export async function enqueueEvent(
     toolName: string;
   },
 ) {
+  // Seeded demo neighbours have fake addresses; emailing them would bounce. Skip the event
+  // entirely (each event has exactly one recipient); in-app/activity state is unaffected.
+  if (isDemoSeedUser(args.recipient)) return null;
   const now = Date.now();
   const eventId = crypto.randomUUID();
   const payload = {

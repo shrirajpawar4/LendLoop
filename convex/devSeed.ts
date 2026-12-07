@@ -11,6 +11,7 @@ import type { Category, Condition } from "./lib/validation";
 import { internal } from "./_generated/api";
 import { enqueueEvent } from "./lib/outbox";
 import { deleteToolCascade } from "./lib/toolOps";
+import { DEMO_SEED_PREFIX, SEED_PREFIX } from "./lib/seed";
 
 type Seeded = { name: string; category: Category; condition: Condition; description: string };
 
@@ -66,8 +67,6 @@ const DEMO_PHOTO_SLUGS: Record<string, string> = {
   "Hydraulic Floor Jack 3 Ton": "floor-jack",
 };
 
-/** Prefix on every seeded users.clerkId; purge deletes only users with this prefix. */
-const SEED_PREFIX = "seed_";
 const SMOKE_EVENT_PREFIX = "smoke-unknown-";
 
 function hash(s: string): number {
@@ -112,7 +111,7 @@ export const createPendingEvent = internalMutation({
     });
     const request = (await ctx.db.get(requestId))!;
     const lender = (await ctx.db.get(lenderId))!;
-    const eventId = await enqueueEvent(ctx, { type: "request.created", request, recipient: lender, toolName });
+    const eventId = (await enqueueEvent(ctx, { type: "request.created", request, recipient: lender, toolName }))!; // smoke lenders are never demo users
     if (!deliver) {
       // enqueueEvent already scheduled `deliver`, which skips events that are not yet due. Park the
       // event a day out so only the smoke script (acting as Convex) sends it to n8n.
@@ -240,7 +239,7 @@ export const seedDemo = internalMutation({
 export const demoPhotoTargets = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const prefix = `${SEED_PREFIX}demo_`;
+    const prefix = DEMO_SEED_PREFIX;
     const users = await ctx.db.query("users").withIndex("by_clerkId", (q) => q.gte("clerkId", prefix).lt("clerkId", `${prefix}\uffff`)).collect();
     const out: Array<{ toolId: string; slug: string }> = [];
     for (const u of users) {
@@ -266,7 +265,7 @@ export const attachDemoPhoto = internalMutation({
     const id = ctx.db.normalizeId("tools", toolId);
     const tool = id ? await ctx.db.get(id) : null;
     const owner = tool ? await ctx.db.get(tool.ownerId) : null;
-    if (!tool || !owner || !owner.clerkId.startsWith(`${SEED_PREFIX}demo_`) || tool.photoId) {
+    if (!tool || !owner || !owner.clerkId.startsWith(DEMO_SEED_PREFIX) || tool.photoId) {
       await ctx.storage.delete(storageId);
       return { attached: false };
     }
@@ -348,7 +347,7 @@ export const seedTestUserActivity = internalMutation({
     if (existing) return { skipped: true as const };
     const mine = await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", me._id)).collect();
     if (mine.length < 2) throw new Error("User must own at least 2 tools first");
-    const demoPrefix = `${SEED_PREFIX}demo_`;
+    const demoPrefix = DEMO_SEED_PREFIX;
     const neighbours = await ctx.db.query("users").withIndex("by_clerkId", (q) => q.gte("clerkId", demoPrefix).lt("clerkId", `${demoPrefix}￿`)).collect();
     if (neighbours.length < 3) throw new Error("Run seedDemo first");
     const now = Date.now();
@@ -453,7 +452,7 @@ export const bookRange = internalMutation({
   handler: async (ctx, { toolName, startDate, endDate }) => {
     const tool = (await ctx.db.query("tools").collect()).find((t) => t.name === toolName);
     if (!tool) throw new Error(`No tool named ${toolName}`);
-    const demoPrefix = `${SEED_PREFIX}demo_`;
+    const demoPrefix = DEMO_SEED_PREFIX;
     const neighbours = await ctx.db.query("users").withIndex("by_clerkId", (q) => q.gte("clerkId", demoPrefix).lt("clerkId", `${demoPrefix}￿`)).collect();
     const borrower = neighbours.find((n) => n._id !== tool.ownerId);
     if (!borrower) throw new Error("Run seedDemo first");
