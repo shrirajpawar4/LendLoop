@@ -1,6 +1,6 @@
 # Deploying LendLoop (demo, no custom domain)
 
-Target: Vercel (`*.vercel.app`) for Next.js, a Convex Cloud production deployment, the existing Clerk **development** instance, n8n on Railway, Resend test sender `onboarding@resend.dev`. This guide only describes the steps; nothing here is automated.
+Target: Vercel (`*.vercel.app`) for Next.js, a Convex Cloud production deployment, the existing Clerk **development** instance, n8n on Railway, Resend with a verified sending subdomain (`LendLoop <noreply@lendloop.shreee.xyz>`; see "Verified sending domain" in [n8n/railway.md](n8n/railway.md)). This guide only describes the steps; nothing here is automated.
 
 Rules that still apply: environment variables hold only keys and secrets; everything else is in `config/app.config.ts`. Never commit secrets. Generate NEW signing secrets for production (do not reuse local ones).
 
@@ -12,7 +12,7 @@ Values you collect along the way (keep them in a password manager, not the repo)
 | `CONVEX_DEPLOY_KEY` (production) | same page, "Generate Production Deploy Key" |
 | `N8N_WEBHOOK_SECRET`, `N8N_API_SECRET`, `N8N_ENCRYPTION_KEY` | you: `openssl rand -hex 32` three times, all different |
 | `RESEND_API_KEY` | https://resend.com/api-keys |
-| Resend account owner's email | the address you signed up to Resend with (the test sender only delivers there) |
+| Resend account owner's email | the address you signed up to Resend with (only needed with the `onboarding@resend.dev` test sender) |
 | Railway domain `https://<name>.up.railway.app` | Railway > service > Networking (step 2) |
 | Clerk keys | Clerk dashboard > API keys (the same dev instance you use locally) |
 | Admin email(s) | yours; must be the verified email of your Clerk account |
@@ -43,7 +43,7 @@ Note: Railway's free plan forces Serverless (n8n sleeps when idle). Webhook deli
 
 ## 2. n8n on Railway
 
-Follow [n8n/railway.md](n8n/railway.md): root directory `/n8n`, Dockerfile deploy, volume at `/home/node/.n8n`, generate a domain (target port 5678), set the env table (use the same `N8N_WEBHOOK_SECRET` / `N8N_API_SECRET` as in Convex prod, `CONVEX_SITE_URL=https://<name>.convex.site`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=onboarding@resend.dev`, `EMAIL_REDIRECT_TO=<Resend owner email>`, `WEBHOOK_URL=https://<railway-domain>/`). Create the n8n owner account right away.
+Follow [n8n/railway.md](n8n/railway.md): root directory `/n8n`, Dockerfile deploy, volume at `/home/node/.n8n`, generate a domain (target port 5678), set the env table (use the same `N8N_WEBHOOK_SECRET` / `N8N_API_SECRET` as in Convex prod, `CONVEX_SITE_URL=https://<name>.convex.site`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LendLoop <noreply@lendloop.shreee.xyz>` (leave `EMAIL_REDIRECT_TO` unset; set it to the Resend owner email only if you use `onboarding@resend.dev`), `WEBHOOK_URL=https://<railway-domain>/`). Create the n8n owner account right away.
 
 Check: `curl -s -o /dev/null -w "%{http_code}\n" -X POST -d '{}' https://<railway-domain>/webhook/lendloop-requests` prints `401`.
 
@@ -94,13 +94,13 @@ pnpm seed:demo --prod --yes      # prints "Target: PRODUCTION deployment https:/
 pnpm seed:clean --prod --yes     # removes it again (never touches real users)
 ```
 
-Without `--yes` the scripts refuse to write to production. Demo users are fake (`seed_` ids, `@example.test` emails), so with `EMAIL_REDIRECT_TO` set their notification emails land in your inbox only.
+Without `--yes` the scripts refuse to write to production. Demo users are fake (`seed_` ids, `@example.test` emails), so with `EMAIL_REDIRECT_TO` set their notification emails land in your inbox only. In production without it, mail to `@example.test` addresses will not be delivered (expect bounces in Resend logs).
 
 ## 7. Verify production
 
 1. Open the Vercel URL, sign in with the admin email; Admin menu is visible.
 2. Browse tools (seeded ones show photos). Request a tool owned by a seeded lender for dates in the future.
-3. Resend dashboard > Logs shows one email; your inbox (the `EMAIL_REDIRECT_TO` address) has `[demo -> lender@example.test] New borrow request for ...`.
+3. Resend dashboard > Logs shows one email; the recipient's inbox has the email (if `EMAIL_REDIRECT_TO` is set, yours has `[demo -> lender@example.test] New borrow request for ...`).
 4. Admin > Automation: no failed events; the event shows delivered/notified.
 5. n8n UI (Railway domain) > workflow "LendLoop - Overdue reminders" > Execute workflow. If the demo has its overdue loan, one reminder email arrives; running it twice does not send a second one.
 6. Optional: `pnpm smoke:n8n` is local-only (it uses the local Convex and Docker stack); there is no prod smoke run on purpose, because it would write test rows into production.
@@ -110,5 +110,5 @@ Without `--yes` the scripts refuse to write to production. Demo users are fake (
 - Events `failed` with "n8n webhook URL is not configured": step 3 not done or not re-deployed.
 - n8n returns 401 `invalid_signature`: the `N8N_WEBHOOK_SECRET` in Railway differs from Convex prod.
 - Convex returns 401 to n8n: `N8N_API_SECRET` differs, or `CONVEX_SITE_URL` in Railway points to the wrong deployment.
-- Resend 403/422 "only send to your own email": `EMAIL_REDIRECT_TO` is unset or not the Resend account owner's address.
+- Resend 403/422 "only send to your own email": you are sending from `onboarding@resend.dev` and `EMAIL_REDIRECT_TO` is unset or not the Resend account owner's address; or switch to the verified-domain `EMAIL_FROM`.
 - "No auth provider found matching the given token": see README troubleshooting (JWT template `aud`, issuer).

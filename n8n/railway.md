@@ -23,8 +23,8 @@ Verified against the Railway docs (docs.railway.com: Dockerfiles, Volumes, Domai
 | `N8N_API_SECRET` | same value as Convex prod `N8N_API_SECRET` (n8n -> Convex signing, different from the one above) | **secret** |
 | `RESEND_API_KEY` | from https://resend.com/api-keys | **secret** |
 | `EMAIL_PROVIDER` | `resend` | no |
-| `EMAIL_FROM` | `onboarding@resend.dev` (Resend test sender) | no |
-| `EMAIL_REDIRECT_TO` | the Resend account owner's inbox (the test sender only delivers there) | no |
+| `EMAIL_FROM` | `LendLoop <noreply@lendloop.shreee.xyz>` (address on the Resend-verified subdomain; `onboarding@resend.dev` only for the demo test sender) | no |
+| `EMAIL_REDIRECT_TO` | unset in production; set only when using `onboarding@resend.dev` (then the Resend account owner's inbox) | no |
 | `RESEND_API_BASE` | `https://api.resend.com` | no |
 | `CONVEX_SITE_URL` | Convex production HTTP actions URL, `https://<name>.convex.site` | no |
 | `NODE_FUNCTION_ALLOW_BUILTIN` | `crypto` | no |
@@ -43,7 +43,13 @@ Verified against the Railway docs (docs.railway.com: Dockerfiles, Volumes, Domai
 
 The memory settings (`NODE_OPTIONS`, `N8N_RUNNERS_MAX_OLD_SPACE_SIZE`, `NODES_INCLUDE`, `N8N_DISABLED_MODULES`, `N8N_COMMUNITY_PACKAGES_ENABLED`) are baked into the image (`n8n/Dockerfile`); do not set them in Railway.
 
-`EMAIL_REDIRECT_TO`: while set, every email (both workflows, both providers) goes to that address, with subject `[demo -> original@recipient] ...` and a first line in the body naming the original recipient. Leave it empty or unset to send to the real recipients (needs a Resend-verified domain in `EMAIL_FROM`).
+`EMAIL_REDIRECT_TO`: while set, every email (both workflows, both providers) goes to that address, with subject `[demo -> original@recipient] ...` and a first line in the body naming the original recipient. Leave it empty or unset to send to the real recipients (needs a Resend-verified domain in `EMAIL_FROM`; production runs this way).
+
+### Verified sending domain
+
+1. In Resend > Domains, add the subdomain (e.g. `lendloop.shreee.xyz`).
+2. Add the DNS records Resend shows (DKIM TXT `resend._domainkey.lendloop`; SPF TXT and MX on `send.lendloop`). On Cloudflare set them to **DNS only** (not proxied). Scoped to the subdomain, so the root domain's mail is untouched.
+3. Click Verify in Resend, then set `EMAIL_FROM` to an address on it and unset `EMAIL_REDIRECT_TO`.
 
 ## Memory on the free plan
 
