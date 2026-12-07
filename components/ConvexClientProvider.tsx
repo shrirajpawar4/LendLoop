@@ -4,9 +4,9 @@ import { ReactNode } from "react";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { useAuth } from "@clerk/nextjs";
-import { appConfig } from "@/config/app.config";
+import { getConvexUrl } from "@/lib/env";
 
-const convex = new ConvexReactClient(appConfig.convex.url);
+const convex = new ConvexReactClient(getConvexUrl());
 
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
   return (

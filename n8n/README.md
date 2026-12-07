@@ -11,6 +11,7 @@ Pinned versions: `n8nio/n8n:3.4.4`, `axllent/mailpit:v1.34.1` (see `docker-compo
 | `docker-compose.yml` (repo root) | `n8n` (5678) and `mailpit` (SMTP 1025, UI 8025); `EMAIL_PROVIDER=mailpit` |
 | `docker-compose.prod.yml` | production override: `EMAIL_PROVIDER=resend`, no Mailpit |
 | `n8n/.env` | gitignored secrets; copy `n8n/.env.example` |
+| `n8n/Dockerfile`, `n8n/docker-entrypoint-lendloop.sh` | Railway-ready image: imports + publishes the workflows on every start (see `railway.md`) |
 | `n8n/workflows/*.json` | importable workflows, no secrets (secrets come from `$env`) |
 | `n8n/credentials/mailpit-smtp.json` | SMTP credential for Mailpit (host `mailpit`, port 1025, no auth, no TLS), no secrets |
 | `scripts/smoke-n8n.ts` | end-to-end smoke test (`pnpm smoke:n8n`) |
@@ -80,7 +81,15 @@ Both workflows build the email once (to, subject, text, optional html), then an 
 | `resend` | HTTP Request `POST {{RESEND_API_BASE}}/emails`, `Authorization: Bearer {{RESEND_API_KEY}}`, JSON `{from, to:[..], subject, text, html}`. A 2xx counts as sent; anything else follows the failure path (result `failed`; 502 for request notifications) |
 | anything else / unset | fails loudly through the same failure path |
 
-`EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_BASE` are non-secret and inline in the compose files. Only `RESEND_API_KEY` is a secret (`n8n/.env`, never in workflow JSON).
+`EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_BASE` and `EMAIL_REDIRECT_TO` are non-secret and inline in the compose files. Only `RESEND_API_KEY` is a secret (`n8n/.env`, never in workflow JSON).
+
+## Demo email redirect (`EMAIL_REDIRECT_TO`)
+
+Non-secret setting, empty by default (compose files). When set, both workflows send every email (either provider) to that address instead of the real recipient; the subject becomes `[demo -> original@recipient] <subject>` and the body starts with `Demo mode: this email was originally addressed to <original>.`. When empty or unset nothing changes. Use it on demo deployments that send with `onboarding@resend.dev`, which only delivers to the Resend account owner. `pnpm smoke:n8n:resend` asserts the redirect.
+
+## Deploying n8n to Railway
+
+See [railway.md](railway.md) (Dockerfile in this folder, volume, env table). Build locally with `docker build -t lendloop-n8n n8n`.
 
 ## Going to production with Resend
 

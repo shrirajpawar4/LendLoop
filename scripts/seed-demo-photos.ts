@@ -1,22 +1,14 @@
 /**
- * Attaches the demo photos in scripts/demo-photos/ to the seed:demo tools. Run via `pnpm seed:demo`
+ * Attaches the demo photos in scripts/demo-photos/ to the seed:demo tools. Run via `pnpm seed:demo` (add `-- --prod --yes` for production)
  * (after devSeed:seedDemo) or alone. Idempotent: tools that already have a photo are skipped.
  * Uploads go through Convex file storage (upload URL -> storage id -> internal attach mutation), only
  * for `seed_demo_*` users' tools. Credits: scripts/demo-photos/CREDITS.md.
  */
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { ROOT, convexRun as run, resolveTarget } from "./lib/convex-run.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname;
-
-function convexRun<T>(fn: string, args: Record<string, unknown> = {}): T {
-  const res = spawnSync("env", ["CONVEX_AGENT_MODE=anonymous", "npx", "convex", "run", fn, JSON.stringify(args)], {
-    cwd: ROOT, encoding: "utf8",
-  });
-  if (res.status !== 0) throw new Error(`convex run ${fn} failed: ${res.stderr.trim().slice(0, 400)}`);
-  const start = res.stdout.search(/[[{"]/);
-  return JSON.parse(res.stdout.slice(start)) as T;
-}
+const target = resolveTarget(process.argv.slice(2), "attach demo photos");
+const convexRun = <T>(fn: string, args: Record<string, unknown> = {}) => run<T>(target, fn, args);
 
 const targets = convexRun<Array<{ toolId: string; slug: string }>>("devSeed:demoPhotoTargets");
 if (targets.length === 0) {

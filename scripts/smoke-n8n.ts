@@ -38,7 +38,7 @@ if (!WEBHOOK_SECRET) {
   process.exit(2);
 }
 
-const WEBHOOK_URL = appConfig.n8n.webhookUrl;
+const WEBHOOK_URL = appConfig.environments.local.n8nWebhookUrl;
 const MAILPIT = appConfig.n8n.mailpitUrl;
 const RESEND_MODE = process.argv.slice(2).includes("resend");
 const OVERDUE_WORKFLOW_ID = "lendloopOverdue1";
@@ -89,7 +89,7 @@ async function waitN8nReady(): Promise<boolean> {
   // Healthy and the production webhook registered (an unsigned POST gives 401, not 404).
   const ready = async () => {
     try {
-      if (!(await fetch(`${appConfig.n8n.baseUrl}/healthz`)).ok) return false;
+      if (!(await fetch(`${appConfig.environments.local.n8nBaseUrl}/healthz`)).ok) return false;
       const r = await fetch(WEBHOOK_URL, { method: "POST", body: "{}" });
       return r.status === 401;
     } catch { return false; }
@@ -98,7 +98,7 @@ async function waitN8nReady(): Promise<boolean> {
 }
 
 /** Recreates the n8n container with the given email provider; undefined restores the base compose file. */
-async function setProvider(provider?: string): Promise<boolean> {
+async function setProvider(provider?: string, redirectTo?: string): Promise<boolean> {
   const files = ["-f", "docker-compose.yml"];
   if (provider) {
     // Dummy, non-secret key for the mock run only. Overrides RESEND_API_KEY from n8n/.env.
@@ -107,6 +107,7 @@ async function setProvider(provider?: string): Promise<boolean> {
       `      EMAIL_PROVIDER: ${provider}`,
       `      RESEND_API_BASE: http://host.docker.internal:${fakePort}`,
       "      RESEND_API_KEY: dummy-key-for-mock-run",
+      ...(redirectTo ? [`      EMAIL_REDIRECT_TO: ${redirectTo}`] : []),
     ].join("\n") + "\n");
     files.push("-f", OVERRIDE_FILE);
   }
@@ -174,7 +175,7 @@ async function main() {
   const tag = Date.now().toString(36);
 
   // --- reachability ---
-  const health = await fetch(`${appConfig.n8n.baseUrl}/healthz`).then((r) => r.ok).catch(() => false);
+  const health = await fetch(`${appConfig.environments.local.n8nBaseUrl}/healthz`).then((r) => r.ok).catch(() => false);
   check("n8n reachable (/healthz)", health);
   const mp = RESEND_MODE ? true : await fetch(`${MAILPIT}/api/v1/info`).then((r) => r.ok).catch(() => false);
   if (!RESEND_MODE) check("Mailpit reachable (API)", mp);
@@ -282,6 +283,26 @@ async function main() {
     const badRes = await send(badBody, signedHeaders(badBody));
     check("Resend 500 -> 502 email_failed", badRes.status === 502 && badRes.json.error === "email_failed", `got ${badRes.status} ${JSON.stringify(badRes.json)}`);
     check("failed send reached the (fake) API once", sentTo(bad.recipientEmail).length === 1);
+
+    // Demo redirect: EMAIL_REDIRECT_TO reroutes every email, prefixes the subject and notes the original recipient.
+    const REDIRECT = "demo-inbox@example.test";
+    check("n8n restarted with EMAIL_REDIRECT_TO set", await setProvider("resend", REDIRECT));
+    const red = convexRun<{ eventId: string; recipientEmail: string }>("devSeed:createPendingEvent", { tag: `red${tag}` });
+    const redBody = JSON.stringify(payloadFor(red.eventId, red.recipientEmail));
+    const redRes = await send(redBody, signedHeaders(redBody));
+    check("redirected event -> 200 {ok:true}", redRes.status === 200 && redRes.json.ok === true, `got ${redRes.status} ${JSON.stringify(redRes.json)}`);
+    const redirected = sentTo(REDIRECT);
+    const rr = redirected[0];
+    check(
+      "redirect: exactly one email to EMAIL_REDIRECT_TO, none to the original recipient",
+      redirected.length === 1 && rr.body.to?.length === 1 && sentTo(red.recipientEmail).length === 0,
+      `redirected=${redirected.length} original=${sentTo(red.recipientEmail).length}`,
+    );
+    check(
+      "redirect: subject prefixed [demo -> original], body names the original recipient",
+      !!rr && (rr.body.subject ?? "").startsWith(`[demo \u2192 ${red.recipientEmail}] `) && (rr.body.text ?? "").includes(red.recipientEmail),
+      JSON.stringify(rr && { subject: rr.body.subject }),
+    );
 
     // Unknown provider fails loudly through the same failure path.
     check("n8n restarted with EMAIL_PROVIDER=bogus", await setProvider("bogus"));

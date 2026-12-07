@@ -20,6 +20,7 @@ import type * as lib_hmac from "../lib/hmac.js";
 import type * as lib_outbox from "../lib/outbox.js";
 import type * as lib_parties from "../lib/parties.js";
 import type * as lib_permissions from "../lib/permissions.js";
+import type * as lib_runtime from "../lib/runtime.js";
 import type * as lib_secrets from "../lib/secrets.js";
 import type * as lib_toolOps from "../lib/toolOps.js";
 import type * as lib_validation from "../lib/validation.js";
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   "lib/outbox": typeof lib_outbox;
   "lib/parties": typeof lib_parties;
   "lib/permissions": typeof lib_permissions;
+  "lib/runtime": typeof lib_runtime;
   "lib/secrets": typeof lib_secrets;
   "lib/toolOps": typeof lib_toolOps;
   "lib/validation": typeof lib_validation;

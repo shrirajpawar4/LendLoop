@@ -9,6 +9,8 @@ services:
       # Replace with an address on your verified Resend domain, e.g. notifications@mail.example.com.
       EMAIL_FROM: "LendLoop <notifications@your-verified-domain.example>"
       RESEND_API_BASE: https://api.resend.com
+      # Demo deployments on the Resend test sender: set to the Resend account owner's inbox.
+      EMAIL_REDIRECT_TO: ""
     depends_on: !reset {}
   mailpit:
     profiles: ["mailpit"]

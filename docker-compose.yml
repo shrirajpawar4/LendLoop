@@ -19,6 +19,9 @@ services:
       EMAIL_PROVIDER: mailpit
       EMAIL_FROM: "LendLoop <notifications@lendloop.local>"
       RESEND_API_BASE: https://api.resend.com
+      # Demo redirect (non-secret): when set, every email goes to this address with the original recipient
+      # in the subject/body. Empty = off.
+      EMAIL_REDIRECT_TO: ""
       TZ: UTC
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"

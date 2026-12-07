@@ -141,7 +141,7 @@ CONVEX_AGENT_MODE=anonymous npx convex env set N8N_WEBHOOK_SECRET "<same value a
 CONVEX_AGENT_MODE=anonymous npx convex env set N8N_API_SECRET "<same value as n8n/.env>"
 ```
 
-For a hosted deployment use `npx convex deploy` and `npx convex env set`, and update `config/app.config.ts` (`convex.*`, `n8n.*`).
+For a hosted deployment see [DEPLOY.md](DEPLOY.md). URLs live in `config/app.config.ts` under `environments.local` and `environments.production`; Convex functions pick the environment from the deployment's built-in `CONVEX_SITE_URL` (`http://127.0.0.1`/`localhost` = local, anything else = production; see `config/environment.ts`). The browser uses `NEXT_PUBLIC_CONVEX_URL` (written by `convex dev` locally and by `npx convex deploy --cmd 'pnpm build'` on Vercel; tooling-managed, not a secret), falling back to the local URL.
 
 ## 8. n8n Docker setup
 
@@ -159,13 +159,13 @@ Full details (including Resend for production): [n8n/README.md](n8n/README.md).
 
 ## 9. Environment variables
 
-**Environment variables hold only keys and secrets. Everything else lives in the committed, typed `config/app.config.ts`** (Clerk URLs and issuer, Convex and n8n URLs, signature tolerance, retry and backoff settings, reminder time, photo limits). Code never reads `process.env` directly except through `convex/lib/secrets.ts` (Convex) and `lib/env.ts` (Next), enforced by an ESLint rule.
+**Environment variables hold only keys and secrets. Everything else lives in the committed, typed `config/app.config.ts`** (Clerk URLs and issuer, Convex and n8n URLs, signature tolerance, retry and backoff settings, reminder time, photo limits). Code never reads `process.env` directly except through `convex/lib/secrets.ts` and `convex/lib/runtime.ts` (Convex) and `lib/env.ts` (Next), enforced by an ESLint rule.
 
 | Variable | Where | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | Clerk publishable key |
 | `CLERK_SECRET_KEY` | `.env.local` | Clerk secret key (server only) |
-| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | Written by the Convex CLI; the app uses config |
+| `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` | `.env.local` / Vercel build | Written by the Convex CLI (`convex dev` / `convex deploy`); read only in `lib/env.ts`, falls back to config |
 | `ADMIN_EMAILS` | Convex env | Comma-separated admin allowlist (sensitive) |
 | `N8N_WEBHOOK_SECRET` | Convex env and `n8n/.env` | Convex to n8n signing |
 | `N8N_API_SECRET` | Convex env and `n8n/.env` | n8n to Convex signing (a different value) |
@@ -191,6 +191,8 @@ Test it:
 3. Failures: break a workflow and see it under Admin > Automation. Failed outbox events have a Replay button.
 4. Or run the whole suite of checks: `pnpm smoke:n8n`.
 
+Deploying to production (Vercel + Convex Cloud + Railway n8n): **[DEPLOY.md](DEPLOY.md)**. Seeding production: `pnpm seed:demo --prod --yes` / `pnpm seed:clean --prod --yes`.
+
 ## 11. Admin bootstrap
 
 1. Put your email in the Convex env var `ADMIN_EMAILS` (comma-separated).
@@ -203,10 +205,10 @@ Test it:
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
-- **102 automated tests** in 7 files (Vitest + convex-test): business rules and dates, authorization (anonymous, ownership, RBAC), overlap and loans, visibility and data minimization, photos, HMAC (valid, tampered, stale, malformed), signed HTTP endpoints (401 with no writes, claims, leases, idempotent reminders, failure dedupe), outbox delivery (retry/backoff/failure/replay), loan activity, notification status and orphan cleanup.
+- **143 automated tests** in 15 files (Vitest + convex-test): business rules and dates, authorization (anonymous, ownership, RBAC), overlap and loans, visibility and data minimization, photos, HMAC (valid, tampered, stale, malformed), signed HTTP endpoints (401 with no writes, claims, leases, idempotent reminders, failure dedupe), outbox delivery (retry/backoff/failure/replay), loan activity, notification status and orphan cleanup.
 - **Smoke tests** against the live stack (`convex dev` and docker running):
   - `pnpm smoke:n8n` (mailpit mode, 22 checks): signature and payload checks on the live webhook, one email per event, duplicate suppression, Convex to n8n delivery, overdue reminder idempotency, error handler recording a failure.
-  - `pnpm smoke:n8n:resend` (28 checks): the same flows with `EMAIL_PROVIDER=resend` against a fake Resend API; it always restores the mailpit configuration.
+  - `pnpm smoke:n8n:resend` (32 checks, including the EMAIL_REDIRECT_TO assertion): the same flows with `EMAIL_PROVIDER=resend` against a fake Resend API; it always restores the mailpit configuration.
 - **Demo data**: `pnpm seed:demo` creates 6 neighbors, 15 tools with photos, loans (upcoming, in progress, overdue) and a pending request; it is idempotent. `pnpm seed:clean` removes all seeded rows and photos and never touches real users (those whose Clerk id does not start with `seed_`).
 - There are no automated UI tests (see limitations).
 

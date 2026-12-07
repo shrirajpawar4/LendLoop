@@ -3,7 +3,9 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { appConfig } from "../config/app.config";
 import { EVENT_ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, sign, signatureHeaderValue } from "./lib/hmac";
+import { getEnvironment } from "./lib/runtime";
 import { getOptionalSecret } from "./lib/secrets";
+import { isPlaceholder } from "../config/environment";
 import { isOverdue, todayUtc } from "./lib/validation";
 
 const STUCK_DELIVERING_MS = 5 * 60 * 1000;
@@ -91,13 +93,13 @@ export const deliver = internalAction({
     if (!begun) return;
 
     const secret = getOptionalSecret("N8N_WEBHOOK_SECRET");
-    const url: string = appConfig.n8n.webhookUrl;
-    if (!secret || !url) {
+    const url: string = getEnvironment().n8nWebhookUrl;
+    if (!secret || !url || isPlaceholder(url)) {
       await ctx.runMutation(internal.automation.markFailed, {
         eventId,
         error: !secret
           ? "N8N_WEBHOOK_SECRET is not set. Run: npx convex env set N8N_WEBHOOK_SECRET <value>, then replay."
-          : "n8n webhook URL is not configured (config/app.config.ts n8n.webhookUrl).",
+          : "n8n webhook URL is not configured (config/app.config.ts environments.production.n8nWebhookUrl, see DEPLOY.md).",
       });
       return;
     }

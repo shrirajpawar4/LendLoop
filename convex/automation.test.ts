@@ -99,6 +99,7 @@ async function insertLoan(t: T, over: { status?: "active" | "returned"; endDate?
 beforeEach(() => {
   vi.stubEnv("N8N_WEBHOOK_SECRET", WEBHOOK_SECRET);
   vi.stubEnv("N8N_API_SECRET", API_SECRET);
+  vi.stubEnv("CONVEX_SITE_URL", appConfig.environments.local.convexSiteUrl);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -107,6 +108,20 @@ afterEach(() => {
 });
 
 describe("deliver", () => {
+  it("uses the production webhook URL on a cloud deployment, and fails clearly while it is still a TODO(deploy) placeholder", async () => {
+    const { t } = await setup();
+    vi.stubEnv("CONVEX_SITE_URL", "https://happy-animal-123.convex.site");
+    const eventId = await insertEvent(t);
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await t.action(internal.automation.deliver, { eventId });
+    // Placeholder in config -> no request, event failed with a clear error (replayable once config is filled).
+    expect(fetchMock).not.toHaveBeenCalled();
+    const e = await t.run(async (ctx) => ctx.db.query("automationEvents").first());
+    expect(e?.status).toBe("failed");
+    expect(e?.lastError).toMatch(/not configured/);
+  });
+
   it("2xx marks delivered and sends correct headers + verifiable signature over the exact body", async () => {
     const { t } = await setup();
     const eventId = await insertEvent(t);
@@ -116,7 +131,7 @@ describe("deliver", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(appConfig.n8n.webhookUrl);
+    expect(url).toBe(appConfig.environments.local.n8nWebhookUrl);
     expect(init.method).toBe("POST");
     const h = init.headers as Record<string, string>;
     expect(h["Content-Type"]).toBe("application/json");
